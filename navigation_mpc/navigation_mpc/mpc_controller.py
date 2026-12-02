@@ -282,10 +282,32 @@ class MPCController(Node):
         )
 
         # ============================================================
+        # MPC timing measurement
+        # ============================================================
+
+        self.timing_pub = self.create_publisher(
+            Float64MultiArray,
+            '/mpc/control_timing',
+            10
+        )
+
+        # Control cycle counter
+        self.control_cycle_id = 0
+
+        # Previous callback start time
+        self.previous_ros_time_ns = None
+        self.previous_wall_time = None
+
+        # Current cycle information
+        self.timing_solver_executed = False
+        self.timing_solver_time = float('nan')
+        self.timing_cmd_published = False
+
+        # ============================================================
         # Control timer
         # ============================================================
 
-        self.timer = self.create_timer(self.dt, self.control_loop)
+        self.timer = self.create_timer(self.dt, self.timed_control_loop)
 
         self.get_logger().info('MPC Controller Started')
 
@@ -1349,6 +1371,9 @@ class MPCController(Node):
 
         self.cmd_pub.publish(cmd)
 
+        # Timing information
+        self.timing_cmd_published = True
+
         # Store the actual published command
         self.u_prev = np.array([v, w])
 
@@ -1363,6 +1388,9 @@ class MPCController(Node):
         cmd = Twist()
 
         self.cmd_pub.publish(cmd)
+
+        # Timing information
+        self.timing_cmd_published = True
 
         self.u_prev[:] = 0.0
 
@@ -1807,6 +1835,93 @@ class MPCController(Node):
         self.reference_pub.publish(msg)
 
     # ================================================================
+    # MPC timing measurement wrapper
+    # ================================================================
+
+    def timed_control_loop(self):
+
+        # ============================================================
+        # 1. Callback start time
+        # ============================================================
+
+        ros_now_ns = self.get_clock().now().nanoseconds
+        wall_now = time.perf_counter()
+
+        self.control_cycle_id += 1
+
+        # ============================================================
+        # 2. Actual control period
+        # ============================================================
+
+        period_ros = float('nan')
+        period_wall = float('nan')
+
+        if self.previous_ros_time_ns is not None:
+
+            delta_ros_ns = (
+                ros_now_ns - self.previous_ros_time_ns
+            )
+
+            if delta_ros_ns > 0:
+
+                period_ros = delta_ros_ns / 1e9
+
+        if self.previous_wall_time is not None:
+
+            period_wall = (
+                wall_now - self.previous_wall_time
+            )
+
+        # Store current callback start time
+        self.previous_ros_time_ns = ros_now_ns
+        self.previous_wall_time = wall_now
+
+        # ============================================================
+        # 3. Reset current cycle information
+        # ============================================================
+
+        self.timing_solver_executed = False
+        self.timing_solver_time = float('nan')
+        self.timing_cmd_published = False
+
+        # ============================================================
+        # 4. Execute original control loop
+        # ============================================================
+
+        try:
+
+            self.control_loop()
+
+        finally:
+
+            # ========================================================
+            # 5. Total execution time
+            # ========================================================
+
+            execution_time = (
+                time.perf_counter() - wall_now
+            )
+
+            # ========================================================
+            # 6. Publish timing information
+            # ========================================================
+
+            msg = Float64MultiArray()
+
+            msg.data = [
+                float(self.control_cycle_id),
+                float(ros_now_ns / 1e9),
+                float(period_ros),
+                float(period_wall),
+                float(execution_time),
+                float(self.timing_solver_executed),
+                float(self.timing_solver_time),
+                float(self.timing_cmd_published)
+            ]
+
+            self.timing_pub.publish(msg)
+
+    # ================================================================
     # Control loop
     # ================================================================
 
@@ -2040,6 +2155,8 @@ class MPCController(Node):
         # Solve MPC
         # ============================================================
 
+        self.timing_solver_executed = True
+
         start_solver = (time.perf_counter())
 
         try:
@@ -2052,7 +2169,8 @@ class MPCController(Node):
                 ubg=self.ubg
             )
         except Exception as exc:
-            solve_time = ( time.perf_counter() - start_solver )
+            solve_time = (time.perf_counter() - start_solver )
+            self.timing_solver_time = float(solve_time)
 
             time_msg = Float64()
             time_msg.data = float(solve_time)
@@ -2072,6 +2190,7 @@ class MPCController(Node):
             return
 
         solve_time = (time.perf_counter() - start_solver)
+        self.timing_solver_time = float(solve_time)
 
         time_msg = Float64()
         time_msg.data = float(solve_time)
