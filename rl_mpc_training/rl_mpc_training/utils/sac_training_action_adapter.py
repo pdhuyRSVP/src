@@ -28,8 +28,8 @@ from rl_mpc_training.utils.action_mapping import (
 )
 
 from rl_mpc_training.utils.sac_action_guard import (
-    DEFAULT_ACTION,
-    TEST_ACTION,
+    ACTION_LOWER,
+    ACTION_UPPER,
     MAX_DELTA,
 )
 
@@ -38,21 +38,15 @@ from rl_mpc_training.utils.sac_action_guard import (
 # Configuration
 # ======================================================
 
-SAFE_LOWER = np.minimum(
-    DEFAULT_ACTION,
-    TEST_ACTION
-).astype(np.float64)
+# Full normalized action envelope
+SAFE_LOWER = ACTION_LOWER.astype(np.float64)
 
-SAFE_UPPER = np.maximum(
-    DEFAULT_ACTION,
-    TEST_ACTION
-).astype(np.float64)
+SAFE_UPPER = ACTION_UPPER.astype(np.float64)
 
-SAFE_LOWER[4] = -1.0
-SAFE_UPPER[4] = 1.0
-
+# Maximum normalized action change per RL step
 DELTA = MAX_DELTA.astype(np.float64)
 
+# Numerical tolerance
 EPS = 2e-4
 
 
@@ -176,7 +170,7 @@ def previous_action_from_observation(observation):
 
         raise ValueError(
             'Previous MPC action outside '
-            'tested safe envelope'
+            'global normalized action bounds'
         )
 
     return np.clip(

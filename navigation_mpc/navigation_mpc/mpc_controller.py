@@ -717,10 +717,10 @@ class MPCController(Node):
 
         upper = np.array(
             [
-                1.45,
-                1.95,
-                math.sqrt(10.0),
-                math.sqrt(10.0),
+                10,
+                20,
+                100,
+                100,
                 min(1.0, self.v_max)
             ],
             dtype=np.float64

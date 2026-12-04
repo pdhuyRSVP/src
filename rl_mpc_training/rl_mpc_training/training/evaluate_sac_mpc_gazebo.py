@@ -183,10 +183,18 @@ def run_evaluation(policy_path, evaluation_mode='frozen'):
             # Convert policy command to MPC action
             # ----------------------------------------
 
-            mpc_action = command_to_mpc_action(
-                obs,
-                command
-            )
+            if evaluation_mode == 'fixed':
+
+                # Apply fixed MPC parameters directly
+                mpc_action = DEFAULT_ACTION.copy()
+
+            else:
+
+                # Apply SAC command through the Action Adapter
+                mpc_action = command_to_mpc_action(
+                    obs,
+                    command
+                )
 
             expected_params = np.asarray(
                 map_action_to_mpc(mpc_action),

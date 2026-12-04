@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 
-"""Conservative SAC action guard for initial Gazebo tests.
+"""SAC action guard with full parameter envelope.
 
-This module restricts SAC proposals to a narrow action envelope
-and limits changes between consecutive applied actions.
+This module validates normalized SAC actions and limits
+changes between consecutive applied actions.
 
-It does NOT guarantee closed-loop stability or collision avoidance.
+It does not guarantee closed-loop stability or
+collision avoidance.
 """
 
 import numpy as np
@@ -34,10 +35,22 @@ TEST_ACTION = np.array(
 
 # Maximum normalized action change per applied step
 MAX_DELTA = np.array(
-    [0.02, 0.02, 0.06, 0.06, 0.10],
+    [0.10, 0.10, 0.15, 0.15, 0.20],
     dtype=np.float32
 )
 
+# Full normalized action envelope
+ACTION_LOWER = np.full(
+    5,
+    -1.0,
+    dtype=np.float32
+)
+
+ACTION_UPPER = np.full(
+    5,
+    1.0,
+    dtype=np.float32
+)
 
 class SACActionGuard:
     """Validate, clip and rate-limit SAC actions."""
@@ -54,18 +67,9 @@ class SACActionGuard:
 
         self.warmup_steps = warmup_steps
 
-        self.lower = np.minimum(
-            DEFAULT_ACTION,
-            TEST_ACTION
-        )
+        self.lower = ACTION_LOWER.copy()
 
-        self.upper = np.maximum(
-            DEFAULT_ACTION,
-            TEST_ACTION
-        )
-
-        self.lower[4] = -1.0
-        self.upper[4] = 1.0
+        self.upper = ACTION_UPPER.copy()
 
         self.reset()
 
