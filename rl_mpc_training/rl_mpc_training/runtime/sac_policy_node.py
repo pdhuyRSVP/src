@@ -64,6 +64,10 @@ from rl_mpc_training.utils.action_mapping import (
     map_action_to_mpc
 )
 
+from rl_mpc_training.utils.sac_action_guard import (
+    DEFAULT_ACTION
+)
+
 
 class SACPolicyNode(Node):
 
@@ -115,6 +119,21 @@ class SACPolicyNode(Node):
             'base_footprint'
         )
 
+        self.declare_parameter(
+            'warmup_steps',
+            5
+        )
+
+        self.declare_parameter(
+            'ack_timeout',
+            1.0
+        )
+
+        self.declare_parameter(
+            'initial_mpc_params',
+            [1.0, 1.0, 1.0, 1.0, 0.5]
+        )
+
         self.policy_path = Path(
             self.get_parameter('policy_path').value
         ).expanduser()
@@ -147,24 +166,41 @@ class SACPolicyNode(Node):
             self.get_parameter('robot_frame').value
         )
 
-        if self.apply_policy:
-            raise RuntimeError(
-                'Active policy is not implemented yet. '
-                'Use apply_policy:=false'
-            )
+        self.warmup_steps = int(
+            self.get_parameter('warmup_steps').value
+        )
+
+        self.ack_timeout = float(
+            self.get_parameter('ack_timeout').value
+        )
+
+        self.initial_mpc_params = np.asarray(
+            self.get_parameter('initial_mpc_params').value, dtype=np.float64
+        )
+
+        if self.warmup_steps < 0:
+            raise ValueError('Invalid warmup steps')
+
+        if (
+            not np.isfinite(self.ack_timeout)
+            or self.ack_timeout <= 0.0
+        ):
+            raise ValueError('Invalid acknowledgment timeout')
+
+        if (
+            self.initial_mpc_params.shape != (5,)
+            or not np.isfinite(self.initial_mpc_params).all()
+        ):
+            raise ValueError('Invalid initial MPC parameters')
 
         if not self.policy_path.is_file():
-            raise FileNotFoundError(
-                f'Policy not found: {self.policy_path}'
-            )
+            raise FileNotFoundError(f'Policy not found: {self.policy_path}')
 
         if (
             not np.isfinite(self.policy_frequency)
             or self.policy_frequency <= 0.0
         ):
-            raise ValueError(
-                'Policy frequency must be positive'
-            )
+            raise ValueError('Policy frequency must be positive')
 
         # ====================================================
         # 2. Load frozen SAC Actor
@@ -251,6 +287,15 @@ class SACPolicyNode(Node):
 
         self.last_status = None
         self.policy_step = 0
+
+        self.pending_request = None
+        self.pending_sent_wall = None
+
+        self.last_confirmed_params = None
+
+        self.runtime_fault = False
+
+        self.runtime_goal_key = None
 
         # ====================================================
         # TF
@@ -357,6 +402,35 @@ class SACPolicyNode(Node):
         )
 
         # ====================================================
+        # Active runtime interfaces
+        # ====================================================
+
+        self.runtime_action_pub = None
+        self.runtime_ack_sub = None
+        self.confirmed_params_pub = None
+
+        if self.apply_policy:
+
+            self.runtime_action_pub = self.create_publisher(
+                Float64MultiArray,
+                '/mpc/runtime_adaptive_params',
+                10
+            )
+
+            self.runtime_ack_sub = self.create_subscription(
+                Float64MultiArray,
+                '/mpc/runtime_params_ack',
+                self.runtime_ack_callback,
+                10
+            )
+
+            self.confirmed_params_pub = self.create_publisher(
+                Float64MultiArray,
+                '/sac/confirmed_params',
+                10
+            )
+
+        # ====================================================
         # 4. Policy timer
         # ====================================================
 
@@ -374,10 +448,19 @@ class SACPolicyNode(Node):
             f'{self.policy_frequency:.1f} Hz'
         )
 
-        self.get_logger().info(
-            'Shadow mode enabled - '
-            'MPC parameter publishing disabled'
-        )
+        if self.apply_policy:
+
+            self.get_logger().info(
+                'Active mode enabled - '
+                'MPC parameter adaptation requested'
+            )
+
+        else:
+
+            self.get_logger().info(
+                'Shadow mode enabled - '
+                'MPC parameter publishing disabled'
+            )
 
     # ========================================================
     # Subscription callbacks
@@ -432,6 +515,14 @@ class SACPolicyNode(Node):
             self.get_clock().now().nanoseconds
         )
 
+    def reset_runtime_state(self):
+
+        self.pending_request = None
+        self.pending_sent_wall = None
+
+        self.last_confirmed_params = None
+
+        self.runtime_fault = False
 
     def goal_callback(self, msg):
 
@@ -455,6 +546,27 @@ class SACPolicyNode(Node):
         self.policy_step = 0
         self.last_status = None
 
+        self.reset_runtime_state()
+
+        self.runtime_goal_key = (
+            int(msg.header.stamp.sec),
+            int(msg.header.stamp.nanosec)
+        )
+
+        if self.apply_policy:
+
+            # Require new MPC feedback after the goal.
+            self.adaptive_params = None
+            self.params_receive_ns = None
+
+            if self.runtime_goal_key == (0, 0):
+
+                self.runtime_fault = True
+
+                self.get_logger().error(
+                    'Active mode requires a valid goal timestamp'
+                )
+
         self.get_logger().info(
             f'New goal: '
             f'x={msg.pose.position.x:.3f}, '
@@ -470,8 +582,143 @@ class SACPolicyNode(Node):
             self.path = None
             self.reference = None
 
+            self.reset_runtime_state()
+
+            self.runtime_goal_key = None
+
             self.get_logger().info(
                 'Mission completed - SAC inference paused'
+            )
+
+    # ========================================================
+    # Runtime parameter acknowledgment
+    # ========================================================
+
+    def runtime_ack_callback(self, msg):
+
+        if not self.apply_policy:
+            return
+
+        if not self.mission_active:
+            return
+
+        if self.runtime_fault:
+            return
+
+        if self.pending_request is None:
+            return
+
+        ack = np.asarray(
+            msg.data,
+            dtype=np.float64
+        )
+
+        if ack.shape != (8,):
+            return
+
+        if not np.isfinite(ack).all():
+            return
+
+        expected = self.pending_request
+
+        # ====================================================
+        # 1. Verify request ID and goal timestamp
+        # ====================================================
+
+        if not np.array_equal(
+            ack[:3],
+            expected[:3]
+        ):
+            return
+
+        # ====================================================
+        # 2. Verify acknowledged parameters
+        # ====================================================
+
+        if not np.allclose(
+            ack[3:8],
+            expected[3:8],
+            rtol=0.0,
+            atol=1e-6
+        ):
+
+            self.runtime_fault = True
+
+            self.get_logger().error(
+                'Runtime acknowledgment parameter mismatch'
+            )
+
+            self.pending_request = None
+            self.pending_sent_wall = None
+
+            return
+
+        # ====================================================
+        # 3. Confirm successful parameter update
+        # ====================================================
+
+        ack_time = (
+            time.monotonic()
+            - self.pending_sent_wall
+        )
+
+        if ack_time >= self.ack_timeout:
+
+            self.runtime_fault = True
+
+            self.pending_request = None
+            self.pending_sent_wall = None
+
+            self.get_logger().error(
+                'Runtime acknowledgment received too late'
+            )
+
+            return
+
+        self.last_confirmed_params = (
+            ack[3:8].copy()
+        )
+
+        self.pending_request = None
+        self.pending_sent_wall = None
+
+        # Count confirmed steps only
+        self.policy_step += 1
+
+        self.publish_array(
+            self.confirmed_params_pub,
+            self.last_confirmed_params
+        )
+
+        # ====================================================
+        # 4. Diagnostic log
+        # ====================================================
+
+        if self.policy_step <= self.warmup_steps:
+
+            mode = 'WARMUP'
+
+        else:
+
+            mode = 'ACTIVE'
+
+        if (
+            self.policy_step == 1
+            or self.policy_step == self.warmup_steps
+            or self.policy_step % 10 == 0
+        ):
+
+            p = self.last_confirmed_params
+
+            self.get_logger().info(
+                f'[{mode}] '
+                f'step={self.policy_step}, '
+                f'Qxy={p[0]:.3f}, '
+                f'Qyaw={p[1]:.3f}, '
+                f'Sv={p[2]:.3f}, '
+                f'Sw={p[3]:.3f}, '
+                f'v_ref={p[4]:.3f}, '
+                f'ack={ack_time * 1000.0:.3f} ms'
             )
 
     # ========================================================
@@ -749,10 +996,14 @@ class SACPolicyNode(Node):
         return result
 
     # ========================================================
-    # Online SAC policy execution - Shadow Mode
+    # Online SAC policy execution
     # ========================================================
 
     def policy_loop(self):
+
+        # ====================================================
+        # 1. Mission availability
+        # ====================================================
 
         if not self.mission_active:
 
@@ -763,7 +1014,41 @@ class SACPolicyNode(Node):
             return
 
         # ====================================================
-        # 1. Build observation
+        # 2. Active mode request management
+        # ====================================================
+
+        if self.apply_policy:
+
+            if self.runtime_fault:
+
+                self.report_status(
+                    'Runtime fault - waiting for new goal'
+                )
+
+                return
+
+            if self.pending_request is not None:
+
+                waiting_time = (
+                    time.monotonic()
+                    - self.pending_sent_wall
+                )
+
+                if waiting_time >= self.ack_timeout:
+
+                    self.runtime_fault = True
+
+                    self.pending_request = None
+                    self.pending_sent_wall = None
+
+                    self.get_logger().error(
+                        'MPC runtime acknowledgment timeout'
+                    )
+
+                return
+
+        # ====================================================
+        # 3. Build online observation
         # ====================================================
 
         try:
@@ -773,46 +1058,100 @@ class SACPolicyNode(Node):
             observation = result['normalized']
             raw_observation = result['raw']
 
-            # =================================================
-            # 2. Validate normalized observation
-            # =================================================
+            # ------------------------------------------------
+            # Validate observation
+            # ------------------------------------------------
 
             if observation.shape != (OBS_DIM,):
-                raise ValueError('Invalid observation dimension')
+                raise ValueError(
+                    'Invalid observation dimension'
+                )
 
             if not np.isfinite(observation).all():
-                raise ValueError('Non-finite observation')
+                raise ValueError(
+                    'Non-finite observation'
+                )
 
             if np.any(np.abs(observation) > 1.0):
-                raise ValueError('Observation outside [-1, 1]')
+                raise ValueError(
+                    'Observation outside [-1, 1]'
+                )
 
-            # =================================================
-            # 3. Deterministic SAC inference
-            # =================================================
+            # ================================================
+            # 4. Verify actual MPC feedback
+            # ================================================
 
-            start_inference = time.perf_counter()
+            if self.apply_policy:
 
-            command = self.actor.act(
-                observation,
-                deterministic=True
+                if self.last_confirmed_params is None:
+
+                    expected_params = (
+                        self.initial_mpc_params
+                    )
+
+                else:
+
+                    expected_params = (
+                        self.last_confirmed_params
+                    )
+
+                if not np.allclose(
+                    self.adaptive_params,
+                    expected_params,
+                    rtol=0.0,
+                    atol=1e-6
+                ):
+
+                    self.report_status(
+                        'Waiting for confirmed MPC feedback'
+                    )
+
+                    return
+
+            # ================================================
+            # 5. Select SAC command
+            # ================================================
+
+            inference_time = float('nan')
+
+            next_step = self.policy_step + 1
+
+            is_warmup = (
+                self.apply_policy
+                and next_step <= self.warmup_steps
             )
 
-            inference_time = (
-                time.perf_counter() - start_inference
-            )
+            if is_warmup:
 
-            # =================================================
-            # 4. Action adapter
-            # =================================================
+                # Same warmup command as SAC training
+                command = DEFAULT_ACTION.copy()
+
+            else:
+
+                start_inference = time.perf_counter()
+
+                command = self.actor.act(
+                    observation,
+                    deterministic=True
+                )
+
+                inference_time = (
+                    time.perf_counter()
+                    - start_inference
+                )
+
+            # ================================================
+            # 6. Action adapter
+            # ================================================
 
             adapted_action = command_to_mpc_action(
                 observation,
                 command
             )
 
-            # =================================================
-            # 5. Action mapping
-            # =================================================
+            # ================================================
+            # 7. Action mapping
+            # ================================================
 
             proposed_params = map_action_to_mpc(
                 adapted_action
@@ -827,7 +1166,7 @@ class SACPolicyNode(Node):
             return
 
         # ====================================================
-        # 6. Publish diagnostic data
+        # 8. Publish diagnostic data
         # ====================================================
 
         self.publish_array(
@@ -855,14 +1194,55 @@ class SACPolicyNode(Node):
             proposed_params
         )
 
-        time_msg = Float64()
+        # Publish inference time only when Actor was executed
+        if np.isfinite(inference_time):
 
-        time_msg.data = float(inference_time)
+            time_msg = Float64()
 
-        self.inference_time_pub.publish(time_msg)
+            time_msg.data = float(inference_time)
+
+            self.inference_time_pub.publish(time_msg)
 
         # ====================================================
-        # 7. Shadow mode status
+        # 9. Active mode
+        # ====================================================
+
+        if self.apply_policy:
+
+            if self.runtime_goal_key is None:
+                return
+
+            request = np.array(
+                [
+                    float(next_step),
+                    float(self.runtime_goal_key[0]),
+                    float(self.runtime_goal_key[1]),
+                    *proposed_params
+                ],
+                dtype=np.float64
+            )
+
+            # Save pending request before publishing
+            self.pending_request = request.copy()
+
+            self.pending_sent_wall = (
+                time.monotonic()
+            )
+
+            self.publish_array(
+                self.runtime_action_pub,
+                request
+            )
+
+            self.report_status(
+                'Active runtime inference running'
+            )
+
+            # policy_step will increase in acknowledgment callback
+            return
+
+        # ====================================================
+        # 10. Shadow mode
         # ====================================================
 
         self.policy_step += 1
