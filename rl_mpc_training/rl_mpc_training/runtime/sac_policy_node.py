@@ -40,6 +40,30 @@ from rl_mpc_training.agents.sac_networks import (
     ACTION_DIM
 )
 
+from rl_mpc_training.utils.path_geometry import (
+    compute_path_geometry
+)
+
+from rl_mpc_training.utils.lidar_features import (
+    compute_lidar_features
+)
+
+from rl_mpc_training.utils.motion_features import (
+    compute_motion_features
+)
+
+from rl_mpc_training.utils.observation_builder import (
+    build_observation
+)
+
+from rl_mpc_training.utils.sac_training_action_adapter import (
+    command_to_mpc_action
+)
+
+from rl_mpc_training.utils.action_mapping import (
+    map_action_to_mpc
+)
+
 
 class SACPolicyNode(Node):
 
