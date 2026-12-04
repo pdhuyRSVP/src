@@ -304,6 +304,21 @@ class MPCController(Node):
         self.timing_cmd_published = False
 
         # ============================================================
+        # Runtime MPC parameter feedback
+        # ============================================================
+
+        self.runtime_params_pub = self.create_publisher(
+            Float64MultiArray,
+            '/mpc/runtime_params',
+            10
+        )
+
+        self.runtime_params_timer = self.create_timer(
+            0.2,
+            self.publish_runtime_params
+        )
+
+        # ============================================================
         # Control timer
         # ============================================================
 
@@ -388,6 +403,32 @@ class MPCController(Node):
         ]
 
         self.adaptive_param_pub.publish(msg)
+
+    # ================================================================
+    # Publish MPC parameters for standalone SAC runtime
+    # ================================================================
+
+    def publish_runtime_params(self):
+
+        # Do not interfere with RL training
+        if (
+            self.training_reset_pending
+            or self.training_episode_active
+            or self.training_hold
+        ):
+            return
+
+        msg = Float64MultiArray()
+
+        msg.data = [
+            float(self.alpha_Qxy),
+            float(self.alpha_Qyaw),
+            float(self.alpha_Sv),
+            float(self.alpha_Sw),
+            float(self.v_ref)
+        ]
+
+        self.runtime_params_pub.publish(msg)
 
     # ================================================================
     # Goal pose callback
