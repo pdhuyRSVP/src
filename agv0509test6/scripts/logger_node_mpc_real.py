@@ -23,7 +23,8 @@ from sensor_msgs.msg import LaserScan
 
 from std_msgs.msg import (
     Float64,
-    Bool
+    Bool,
+    Float64MultiArray
 )
 
 from tf2_ros import (
@@ -156,10 +157,15 @@ class MPCDataLogger(Node):
         self.path_csv_file = None
         self.path_writer = None
 
+        self.timing_csv_file = None
+        self.timing_writer = None
+
         self.data_file_path = None
         self.path_file_path = None
+        self.timing_file_path = None
 
         self.rows_since_flush = 0
+        self.timing_rows_since_flush = 0
 
         # ============================================================
         # TF
@@ -210,25 +216,20 @@ class MPCDataLogger(Node):
             10
         )
 
-        self.mission_complete_sub = (
-            self.create_subscription(
-                Bool,
-                '/navigation_mpc/mission_complete',
-                self.mission_complete_callback,
-                10
-            )
+        self.mission_complete_sub = self.create_subscription(
+            Bool,
+            '/navigation_mpc/mission_complete',
+            self.mission_complete_callback,
+            10
         )
 
-        self.reference_sub = (
-            self.create_subscription(
-                PoseStamped,
-                '/mpc/reference_pose',
-                self.reference_callback,
-                10
-            )
+        self.reference_sub = self.create_subscription(
+            PoseStamped,
+            '/mpc/reference_pose',
+            self.reference_callback,
+            10
         )
 
-        # MPC output command
         self.cmd_sub = self.create_subscription(
             Twist,
             '/cmd_vel',
@@ -236,7 +237,6 @@ class MPCDataLogger(Node):
             10
         )
 
-        # Actual velocity from EKF
         self.odom_sub = self.create_subscription(
             Odometry,
             '/odom',
@@ -244,22 +244,25 @@ class MPCDataLogger(Node):
             10
         )
 
-        self.solver_time_sub = (
-            self.create_subscription(
-                Float64,
-                '/mpc/solver_time',
-                self.solver_time_callback,
-                10
-            )
+        self.solver_time_sub = self.create_subscription(
+            Float64,
+            '/mpc/solver_time',
+            self.solver_time_callback,
+            10
         )
 
-        self.solver_success_sub = (
-            self.create_subscription(
-                Bool,
-                '/mpc/solver_success',
-                self.solver_success_callback,
-                10
-            )
+        self.solver_success_sub = self.create_subscription(
+            Bool,
+            '/mpc/solver_success',
+            self.solver_success_callback,
+            10
+        )
+
+        self.timing_sub = self.create_subscription(
+            Float64MultiArray,
+            '/mpc/control_timing',
+            self.timing_callback,
+            100
         )
 
         self.scan_sub = self.create_subscription(
@@ -311,10 +314,7 @@ class MPCDataLogger(Node):
     # Mission complete
     # ================================================================
 
-    def mission_complete_callback(
-        self,
-        msg
-    ):
+    def mission_complete_callback(self, msg):
 
         if msg.data:
 
@@ -329,10 +329,7 @@ class MPCDataLogger(Node):
     # MPC reference
     # ================================================================
 
-    def reference_callback(
-        self,
-        msg
-    ):
+    def reference_callback(self, msg):
 
         self.reference_pose = msg
 
@@ -340,10 +337,7 @@ class MPCDataLogger(Node):
     # MPC command
     # ================================================================
 
-    def cmd_callback(
-        self,
-        msg
-    ):
+    def cmd_callback(self, msg):
 
         self.v_cmd = msg.linear.x
         self.w_cmd = msg.angular.z
@@ -352,10 +346,7 @@ class MPCDataLogger(Node):
     # Actual velocity
     # ================================================================
 
-    def odom_callback(
-        self,
-        msg
-    ):
+    def odom_callback(self, msg):
 
         self.v_actual = (
             msg.twist.twist.linear.x
@@ -369,17 +360,11 @@ class MPCDataLogger(Node):
     # Solver
     # ================================================================
 
-    def solver_time_callback(
-        self,
-        msg
-    ):
+    def solver_time_callback(self, msg):
 
         self.solver_time = msg.data
 
-    def solver_success_callback(
-        self,
-        msg
-    ):
+    def solver_success_callback(self, msg):
 
         self.solver_success = msg.data
 
@@ -387,13 +372,88 @@ class MPCDataLogger(Node):
         self.solver_id += 1
 
     # ================================================================
+    # MPC control timing
+    # ================================================================
+
+    def timing_callback(self, msg):
+
+        # Record only during an active experiment
+        if not self.recording or self.finished:
+            return
+
+        if self.timing_writer is None:
+            return
+
+        # Validate message dimensions
+        if len(msg.data) != 8:
+            return
+
+        # ============================================================
+        # Extract timing information
+        # ============================================================
+
+        control_cycle_id = int(msg.data[0])
+
+        ros_time = float(msg.data[1])
+
+        period_ros = float(msg.data[2])
+
+        period_wall = float(msg.data[3])
+
+        execution_time = float(msg.data[4])
+
+        solver_executed = int(msg.data[5])
+
+        solver_time = float(msg.data[6])
+
+        cmd_published = int(msg.data[7])
+
+        # ============================================================
+        # Relative experiment time
+        # ============================================================
+
+        elapsed_time = (
+            ros_time -
+            self.start_time.nanoseconds / 1e9
+        )
+
+        # Reject messages generated before recording started
+        if elapsed_time < 0.0:
+            return
+
+        # ============================================================
+        # Write one row per received MPC timing message
+        # ============================================================
+
+        self.timing_writer.writerow([
+            elapsed_time,
+            control_cycle_id,
+            ros_time,
+            period_ros,
+            period_wall,
+            execution_time,
+            solver_executed,
+            solver_time,
+            cmd_published
+        ])
+
+        # ============================================================
+        # Buffered flush
+        # ============================================================
+
+        self.timing_rows_since_flush += 1
+
+        if self.timing_rows_since_flush >= 50:
+
+            self.timing_csv_file.flush()
+
+            self.timing_rows_since_flush = 0
+
+    # ================================================================
     # Laser
     # ================================================================
 
-    def scan_callback(
-        self,
-        msg
-    ):
+    def scan_callback(self, msg):
 
         valid_ranges = [
             r
@@ -549,6 +609,11 @@ class MPCDataLogger(Node):
             f'mpc_path_{timestamp}.csv'
         )
 
+        self.timing_file_path = os.path.join(
+            self.output_directory,
+            f'mpc_timing_{timestamp}.csv'
+        )
+
         # ------------------------------------------------------------
         # Main data file
         # ------------------------------------------------------------
@@ -615,6 +680,32 @@ class MPCDataLogger(Node):
             'yaw'
         ])
 
+        # ------------------------------------------------------------
+        # MPC timing file
+        # ------------------------------------------------------------
+
+        self.timing_csv_file = open(
+            self.timing_file_path,
+            'w',
+            newline=''
+        )
+
+        self.timing_writer = csv.writer(
+            self.timing_csv_file
+        )
+
+        self.timing_writer.writerow([
+            'time',
+            'control_cycle_id',
+            'ros_time',
+            'period_ros',
+            'period_wall',
+            'execution_time',
+            'solver_executed',
+            'solver_time',
+            'cmd_published'
+        ])
+
         # Save current global path immediately
         if self.latest_path is not None:
 
@@ -643,6 +734,10 @@ class MPCDataLogger(Node):
 
         self.get_logger().info(
             f'Path file: {self.path_file_path}'
+        )
+
+        self.get_logger().info(
+            f'Timing file: {self.timing_file_path}'
         )
 
     # ================================================================
@@ -725,11 +820,17 @@ class MPCDataLogger(Node):
         except TransformException:
             return
 
-        x = transform.transform.translation.x
+        x = (
+            transform.transform.translation.x
+        )
 
-        y = transform.transform.translation.y
+        y = (
+            transform.transform.translation.y
+        )
 
-        yaw = self.quaternion_to_yaw(transform.transform.rotation)
+        yaw = self.quaternion_to_yaw(
+            transform.transform.rotation
+        )
 
         # ============================================================
         # MPC reference
@@ -873,6 +974,14 @@ class MPCDataLogger(Node):
 
             self.path_csv_file = None
 
+        if self.timing_csv_file is not None:
+
+            self.timing_csv_file.flush()
+            self.timing_csv_file.close()
+
+            self.timing_csv_file = None
+            self.timing_writer = None
+
         self.get_logger().info(
             'Recording completed automatically'
         )
@@ -883,6 +992,10 @@ class MPCDataLogger(Node):
 
         self.get_logger().info(
             f'Path saved: {self.path_file_path}'
+        )
+
+        self.get_logger().info(
+            f'Timing saved: {self.timing_file_path}'
         )
 
         # No more periodic logging
@@ -904,6 +1017,14 @@ class MPCDataLogger(Node):
 
             self.path_csv_file.flush()
             self.path_csv_file.close()
+
+        if self.timing_csv_file is not None:
+
+            self.timing_csv_file.flush()
+            self.timing_csv_file.close()
+
+            self.timing_csv_file = None
+            self.timing_writer = None
 
         super().destroy_node()
 

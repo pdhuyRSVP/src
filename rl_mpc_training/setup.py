@@ -20,6 +20,7 @@ setup(
     tests_require=['pytest'],
     entry_points={
         'console_scripts': [
+            
             'ros_bridge = rl_mpc_training.ros.ros_bridge:main',
 
             'gazebo_manager = rl_mpc_training.ros.gazebo_manager:main',
@@ -27,6 +28,8 @@ setup(
             'episode_manager = rl_mpc_training.ros.episode_manager:main',
 
             'episode_runner = rl_mpc_training.ros.episode_runner:main',
+
+            'sac_policy_node = rl_mpc_training.runtime.sac_policy_node:main',
             
         ],
     },
