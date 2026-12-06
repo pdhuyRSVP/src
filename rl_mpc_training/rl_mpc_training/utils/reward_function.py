@@ -48,6 +48,16 @@ def compute_reward(
 
     Observation indexing follows observation_builder.py.
 
+    The previous_action and current_action represent
+    the normalized MPC actions actually applied to
+    the controller, corresponding to:
+
+        [alpha_Qxy, alpha_Qyaw, alpha_Rv, alpha_Rw, v_ref]
+
+    The action variation penalty discourages excessive
+    changes in adaptive MPC parameters, rather than
+    changes in robot control inputs (v, omega).
+
     Returns:
         {
             'total': float,
@@ -225,7 +235,7 @@ def compute_reward(
     )
 
     # ----------------------------------------------------
-    # 7. Action variation
+    # 7. Adaptive MPC parameter variation
     # ----------------------------------------------------
 
     action_change = float(

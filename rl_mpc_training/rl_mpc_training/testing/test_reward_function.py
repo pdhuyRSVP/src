@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-"""Step 4.2.4a - Synthetic reward tests."""
+"""Synthetic reward tests."""
 
 import numpy as np
 
@@ -8,9 +8,13 @@ from rl_mpc_training.utils.reward_function import (
     compute_reward
 )
 
+from rl_mpc_training.utils.sac_action_guard import (
+    DEFAULT_ACTION,
+    TEST_ACTION
+)
 
-DEFAULT_ACTION = np.array(
-    [-1.0, -1.0, -1.0, -1.0, 1.0]
+from rl_mpc_training.utils.action_mapping import (
+    map_action_to_mpc
 )
 
 
@@ -28,9 +32,7 @@ def make_observation(distance=10.0):
     raw[17:22] = 1.0
 
     # MPC parameters
-    raw[25:30] = [
-        1.0, 1.0, 1.0, 1.0, 0.5
-    ]
+    raw[25:30] = map_action_to_mpc(DEFAULT_ACTION)
 
     return raw
 
@@ -166,22 +168,81 @@ def main():
     print('[PASS] Unknown LiDAR sector penalized')
 
     # --------------------------------------------
-    # Action variation
+    # Adaptive MPC parameter variation
     # --------------------------------------------
 
-    different_action = np.array(
-        [-0.9, -0.9, -0.5, -0.5, 0.0]
+    different_action = TEST_ACTION.copy()
+
+    changed_observation = current.copy()
+
+    changed_observation[25:30] = map_action_to_mpc(
+        different_action
+    )
+
+    # Keep speed gap consistent with the new v_ref
+    changed_observation[24] = (
+        changed_observation[29]
+        - changed_observation[22]
     )
 
     changed = reward(
         previous,
-        current,
+        changed_observation,
         curr_action=different_action
     )
 
     assert changed['total'] < forward['total']
 
-    print('[PASS] Action variation penalized')
+    print('[PASS] Adaptive MPC parameter variation penalized')
+
+    # --------------------------------------------
+    # Reward independence from MPC weight magnitude
+    # --------------------------------------------
+
+    low_R_action = np.array(
+        [-1.0, -1.0, -1.0, -1.0, -0.25],
+        dtype=np.float32
+    )
+
+    high_R_action = np.array(
+        [-1.0, -1.0, 1.0, 1.0, -0.25],
+        dtype=np.float32
+    )
+
+    low_previous = previous.copy()
+    low_current = current.copy()
+
+    high_previous = previous.copy()
+    high_current = current.copy()
+
+    low_previous[25:30] = map_action_to_mpc(low_R_action)
+    low_current[25:30] = map_action_to_mpc(low_R_action)
+
+    high_previous[25:30] = map_action_to_mpc(high_R_action)
+    high_current[25:30] = map_action_to_mpc(high_R_action)
+
+    low_reward = reward(
+        low_previous,
+        low_current,
+        prev_action=low_R_action,
+        curr_action=low_R_action
+    )
+
+    high_reward = reward(
+        high_previous,
+        high_current,
+        prev_action=high_R_action,
+        curr_action=high_R_action
+    )
+
+    np.testing.assert_allclose(
+        low_reward['total'],
+        high_reward['total'],
+        rtol=0.0,
+        atol=1e-8
+    )
+
+    print('[PASS] Reward independent of absolute R weights')
 
     # --------------------------------------------
     # Terminal rewards

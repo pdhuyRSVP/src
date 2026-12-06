@@ -20,11 +20,6 @@ from rl_mpc_training.utils.sac_action_guard import (
     TEST_ACTION
 )
 
-
-TEST_ACTION = [-0.9, -0.9, -0.5, -0.5, 0.0]
-
-DEFAULT_ACTION = [-1.0, -1.0, -1.0, -1.0, 1.0]
-
 DEFAULT_PARAMS = map_action_to_mpc(DEFAULT_ACTION)
 
 
