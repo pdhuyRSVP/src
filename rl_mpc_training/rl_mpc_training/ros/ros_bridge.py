@@ -21,6 +21,10 @@ from tf2_ros import (
     TransformException
 )
 
+from rl_mpc_training.utils.action_mapping import (
+    MPC_PARAM_MIN,
+    MPC_PARAM_MAX
+)
 
 class RosBridge(Node):
 
@@ -509,7 +513,11 @@ class RosBridge(Node):
 
     def send_adaptive_params_wait(self, values, timeout_sec=3.0):
         """
-        Publish 5 adaptive MPC parameters.
+        Publish 5 adaptive MPC parameters:
+
+            [alpha_Qxy, alpha_Qyaw, alpha_Rv, alpha_Rw, v_ref]
+
+        Validate parameters against the global MPC bounds.
 
         Wait for a NEW matching feedback message from MPC.
 
@@ -536,14 +544,23 @@ class RosBridge(Node):
                 'Adaptive MPC parameters must be finite'
             )
 
-        if any(x <= 0.0 for x in params[:4]):
-            raise ValueError(
-                'Adaptive MPC weight multipliers must be > 0'
-            )
+        # Validate against the global MPC parameter bounds
+        tolerance = 1e-8
 
-        if not (0.0 < params[4] <= 1.0):
+        if any(
+            value < lower - tolerance
+            or value > upper + tolerance
+            for value, lower, upper in zip(
+                params,
+                MPC_PARAM_MIN,
+                MPC_PARAM_MAX
+            )
+        ):
             raise ValueError(
-                'v_ref must be in (0.0, 1.0] m/s'
+                'Adaptive MPC parameters outside global bounds: '
+                f'params={params}, '
+                f'lower={MPC_PARAM_MIN.tolist()}, '
+                f'upper={MPC_PARAM_MAX.tolist()}'
             )
 
         # ----------------------------------------------------

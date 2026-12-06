@@ -125,7 +125,7 @@ class RLMPCEnv(gym.Env):
         self._last_action = DEFAULT_ACTION.astype(np.float64).copy()
 
         # ============================================
-        # Temporary spaces for reset integration test
+        # Observation and applied MPC action spaces
         # ============================================
 
         self.observation_space = spaces.Box(
@@ -354,9 +354,7 @@ class RLMPCEnv(gym.Env):
 
         # Default parameter check for Gymnasium reset().
         if expected_params is None:
-            expected_params = [
-                1.0, 1.0, 1.0, 1.0, 0.5
-            ]
+            expected_params = map_action_to_mpc(DEFAULT_ACTION)
 
         def stamp_ns(stamp):
 
