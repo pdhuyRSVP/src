@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-"""Step 4.2.3a - Test SAC action mapping."""
+"""Test SAC action mapping."""
 
 import numpy as np
 
@@ -74,7 +74,13 @@ def main():
 
     check_mapping(
         [0.0] * 5,
-        [5.5, 10.5, 10.0, 10.0, 0.35],
+        [
+            5.5,
+            10.5,
+            200.0 ** 0.5,
+            200.0 ** 0.5,
+            0.6
+        ],
         'Center action'
     )
 
@@ -94,7 +100,7 @@ def main():
 
     check_mapping(
         [-1.0, 1.0, 0.0, -1.0, 0.0],
-        [1.0, 20.0, 10.0, 1.0, 0.35],
+        [1.0, 20.0, 200.0 ** 0.5, 1.0, 0.6],
         'Mixed action'
     )
 
@@ -103,9 +109,9 @@ def main():
         [
             1.0,
             1.0,
-            100.0 ** 0.25,
-            100.0 ** 0.75,
-            0.5
+            200.0 ** 0.25,
+            200.0 ** 0.75,
+            1.0
         ],
         'Logarithmic mapping'
     )

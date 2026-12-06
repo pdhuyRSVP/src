@@ -15,7 +15,7 @@ MPC_PARAM_MIN = np.array(
 )
 
 MPC_PARAM_MAX = np.array(
-    [10.0, 20.0, 100.0, 100.0, 1.0],
+    [10.0, 20.0, 200.0, 200.0, 1.0],
     dtype=np.float64
 )
 
@@ -33,7 +33,7 @@ def map_action_to_mpc(action):
         each component in [-1, 1]
 
     Output:
-        [alpha_Qxy, alpha_Qyaw, alpha_Sv, alpha_Sw, v_ref]
+        [alpha_Qxy, alpha_Qyaw, alpha_Rv, alpha_Rw, v_ref]
     """
 
     # ----------------------------------------------------
@@ -87,7 +87,7 @@ def map_action_to_mpc(action):
         + normalized * (MPC_PARAM_MAX - MPC_PARAM_MIN)
     )
 
-    # Logarithmic mapping for alpha_Sv and alpha_Sw
+    # Logarithmic mapping for alpha_Rv and alpha_Rw
     parameters[2:4] = (
         MPC_PARAM_MIN[2:4]
         * np.power(
