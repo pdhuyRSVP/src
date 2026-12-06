@@ -70,14 +70,14 @@ class MPCController(Node):
 
         # Control effort
         self.R_values = np.array([
-            0.50,     # v
-            0.20      # w
+            0.1,     # v
+            0.1      # w
         ], dtype=float)
 
         # Control variation
         self.S_values = np.array([
-            0.1,      # delta v
-            0.1       # delta w
+            0.0,      # delta v
+            0.0       # delta w
         ], dtype=float)
 
         # Terminal cost
