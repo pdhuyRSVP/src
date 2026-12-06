@@ -19,7 +19,7 @@ from rl_mpc_training.utils.action_mapping import (
 
 
 # ======================================================
-# Previously tested normalized actions
+# Default and test normalized actions
 # ======================================================
 
 DEFAULT_ACTION = np.array(
@@ -167,7 +167,7 @@ class SACActionGuard:
         else:
 
             # ------------------------------------------
-            # Clip SAC proposal to test envelope
+            # Clip SAC proposal to global action envelope
             # ------------------------------------------
 
             confined = np.clip(

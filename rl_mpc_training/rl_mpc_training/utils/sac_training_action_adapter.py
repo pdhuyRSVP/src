@@ -7,8 +7,11 @@ The SAC policy acts in command coordinates u in [-1,1]^5.
 The environment applies:
     a = T(observation, u)
 
-The mapping respects the tested action envelope and
-per-step action change bounds.
+The applied MPC action corresponds to:
+    [alpha_Qxy, alpha_Qyaw, alpha_Rv, alpha_Rw, v_ref]
+
+The mapping respects the global normalized action envelope
+and per-step action change bounds.
 
 The Replay Buffer must store u, the action of the
 wrapped training environment.
@@ -128,7 +131,7 @@ def previous_action_from_observation(observation):
     # First four parameters
     #
     # Qxy/Qyaw use linear normalization.
-    # Sv/Sw use logarithmic normalization.
+    # Rv/Rw use logarithmic normalization.
     #
     # Both correspond to (action + 1) / 2.
     # --------------------------------------------------
@@ -140,7 +143,7 @@ def previous_action_from_observation(observation):
     # --------------------------------------------------
     # Reference speed
     #
-    # observation[29] = v_ref / 1.0
+    # observation[29] = v_ref / MPC_PARAM_MAX[4]
     # --------------------------------------------------
 
     v_ref = (
@@ -160,7 +163,7 @@ def previous_action_from_observation(observation):
     )
 
     # --------------------------------------------------
-    # Check tested action envelope
+    # Check global normalized action envelope
     # --------------------------------------------------
 
     if (

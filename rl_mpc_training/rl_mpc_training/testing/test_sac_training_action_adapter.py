@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-"""Step 4.3e.1 - SAC Training Action Adapter tests.
+"""SAC Training Action Adapter tests.
 
 CPU-only test.
 No ROS2, Gazebo or MPC commands.
@@ -63,7 +63,7 @@ def mock_observation(previous_action, old=None):
         )
     )
 
-    # Log normalization for Sv, Sw.
+    # Log normalization for Rv, Rw.
     obs[27:29] = (
         np.log(
             params[2:4] / MPC_PARAM_MIN[2:4]
@@ -427,6 +427,116 @@ def main():
     print(
         '[PASS] Invalid inputs rejected'
     )
+
+    # ==================================================
+    # Test 5: Full parameter range reachability
+    # ==================================================
+
+    print('\n[5] Full MPC parameter range reachability')
+
+    previous = np.full(
+        5,
+        -1.0,
+        dtype=np.float32
+    )
+
+    observation = mock_observation(previous)
+
+    # ----------------------------------------------
+    # Reach full upper bounds
+    # ----------------------------------------------
+
+    for _ in range(25):
+
+        applied = command_to_mpc_action(
+            observation,
+            np.ones(5, dtype=np.float32)
+        )
+
+        assert np.all(
+            np.abs(applied - previous)
+            <= MAX_DELTA + 2e-6
+        )
+
+        observation = mock_observation(
+            applied,
+            observation
+        )
+
+        previous = applied.copy()
+
+    upper_params = np.asarray(
+        map_action_to_mpc(previous),
+        dtype=np.float64
+    )
+
+    np.testing.assert_allclose(
+        upper_params,
+        MPC_PARAM_MAX,
+        rtol=0.0,
+        atol=1e-6
+    )
+
+    print('[PASS] Full upper MPC bounds reachable')
+
+    # Verify actual R weights at upper bounds
+    np.testing.assert_allclose(
+        0.1 * upper_params[2:4],
+        [20.0, 20.0],
+        rtol=0.0,
+        atol=1e-6
+    )
+
+    print('[PASS] Maximum R weights: [20.0, 20.0]')
+
+    # ----------------------------------------------
+    # Reach full lower bounds
+    # ----------------------------------------------
+
+    for _ in range(25):
+
+        applied = command_to_mpc_action(
+            observation,
+            -np.ones(5, dtype=np.float32)
+        )
+
+        assert np.all(
+            np.abs(applied - previous)
+            <= MAX_DELTA + 2e-6
+        )
+
+        observation = mock_observation(
+            applied,
+            observation
+        )
+
+        previous = applied.copy()
+
+    lower_params = np.asarray(
+        map_action_to_mpc(previous),
+        dtype=np.float64
+    )
+
+    np.testing.assert_allclose(
+        lower_params,
+        MPC_PARAM_MIN,
+        rtol=0.0,
+        atol=1e-6
+    )
+
+    print('[PASS] Full lower MPC bounds reachable')
+
+    # Verify actual R weights at lower bounds
+    np.testing.assert_allclose(
+        0.1 * lower_params[2:4],
+        [0.1, 0.1],
+        rtol=0.0,
+        atol=1e-6
+    )
+
+    print('[PASS] Minimum R weights: [0.1, 0.1]')
+
+    print('[PASS] All rate limits respected')
 
     print(
         '\n[PASS] SAC training action '

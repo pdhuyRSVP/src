@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-"""Step 4.2.3b - Test action, MPC ACK and new observation."""
+"""Test action, MPC ACK and new observation."""
 
 import time
 import numpy as np
@@ -15,12 +15,17 @@ from rl_mpc_training.training.test_adaptive_running import (
     wait_for_solver_success
 )
 
+from rl_mpc_training.utils.sac_action_guard import (
+    DEFAULT_ACTION,
+    TEST_ACTION
+)
+
 
 TEST_ACTION = [-0.9, -0.9, -0.5, -0.5, 0.0]
 
 DEFAULT_ACTION = [-1.0, -1.0, -1.0, -1.0, 1.0]
 
-DEFAULT_PARAMS = [1.0, 1.0, 1.0, 1.0, 0.5]
+DEFAULT_PARAMS = map_action_to_mpc(DEFAULT_ACTION)
 
 
 # ========================================================
@@ -217,7 +222,7 @@ def apply_action_and_observe(
     )
 
     print(
-        'Normalized alpha_Sv, alpha_Sw:',
+        'Normalized alpha_Rv, alpha_Rw:',
         observation[27:29].tolist()
     )
 
