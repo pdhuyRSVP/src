@@ -5,6 +5,10 @@
 import math
 import numpy as np
 
+from rl_mpc_training.utils.action_mapping import (
+    MPC_PARAM_MIN,
+    MPC_PARAM_MAX
+)
 
 GEOMETRY_KEYS = (
     'e_long_m',
@@ -23,15 +27,9 @@ GEOMETRY_SCALES = np.array(
     dtype=np.float64
 )
 
-ALPHA_MIN = np.array(
-    [1.0, 1.0, 1.0, 1.0],
-    dtype=np.float64
-)
+ALPHA_MIN = MPC_PARAM_MIN[:4].copy()
 
-ALPHA_MAX = np.array(
-    [10.0, 20.0, 100.0, 100.0],
-    dtype=np.float64
-)
+ALPHA_MAX = MPC_PARAM_MAX[:4].copy()
 
 
 def build_observation(geometry, lidar, motion, lidar_max_m=12.0):
@@ -166,7 +164,7 @@ def build_observation(geometry, lidar, motion, lidar_max_m=12.0):
         0.0,
         1.0
     )
-    # Logarithmic normalization: alpha_Sv, alpha_Sw
+    # Logarithmic normalization: alpha_Rv, alpha_Rw
     normalized[27:29] = np.clip(
         np.log(raw[27:29] / ALPHA_MIN[2:4])
         / np.log(ALPHA_MAX[2:4] / ALPHA_MIN[2:4]),
@@ -176,7 +174,7 @@ def build_observation(geometry, lidar, motion, lidar_max_m=12.0):
 
     # Reference speed: index 29
     normalized[29] = np.clip(
-        raw[29] / 1.0,
+        raw[29] / MPC_PARAM_MAX[4],
         0.0,
         1.0
     )
