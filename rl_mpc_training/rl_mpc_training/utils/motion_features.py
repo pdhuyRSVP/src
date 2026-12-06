@@ -22,8 +22,8 @@ def compute_motion_features(
         Robot yaw rate in rad/s.
 
     adaptive_params:
-        [alpha_Qxy, alpha_Qyaw, alpha_Sv,
-         alpha_Sw, v_ref]
+        [alpha_Qxy, alpha_Qyaw, alpha_Rv,
+         alpha_Rw, v_ref]
 
     Returns
     -------
@@ -83,8 +83,8 @@ def compute_motion_features(
 
     alpha_Qxy = float(params[0])
     alpha_Qyaw = float(params[1])
-    alpha_Sv = float(params[2])
-    alpha_Sw = float(params[3])
+    alpha_Rv = float(params[2])
+    alpha_Rw = float(params[3])
 
     v_ref = float(params[4])
 
@@ -105,8 +105,8 @@ def compute_motion_features(
             speed_gap,
             alpha_Qxy,
             alpha_Qyaw,
-            alpha_Sv,
-            alpha_Sw,
+            alpha_Rv,
+            alpha_Rw,
             v_ref
         ],
         dtype=np.float32
@@ -127,8 +127,8 @@ def compute_motion_features(
         'speed_gap_mps': speed_gap,
         'alpha_Qxy': alpha_Qxy,
         'alpha_Qyaw': alpha_Qyaw,
-        'alpha_Sv': alpha_Sv,
-        'alpha_Sw': alpha_Sw,
+        'alpha_Rv': alpha_Rv,
+        'alpha_Rw': alpha_Rw,
         'v_ref_mps': v_ref,
         'vector': vector
     }

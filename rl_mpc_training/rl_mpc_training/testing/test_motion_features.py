@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-"""Step 4.2.2d - Test motion and adaptive MPC features."""
+"""Test motion and adaptive MPC features."""
 
 import time
 
@@ -64,6 +64,77 @@ def test_synthetic():
     assert result['vector'].dtype == np.float32
 
     print('[PASS] Motion feature vector')
+
+    # ----------------------------------------------------
+    # Validate adaptive R feature names
+    # ----------------------------------------------------
+
+    assert 'alpha_Rv' in result
+    assert 'alpha_Rw' in result
+
+    assert 'alpha_Sv' not in result
+    assert 'alpha_Sw' not in result
+
+    np.testing.assert_allclose(
+        [
+            result['alpha_Rv'],
+            result['alpha_Rw']
+        ],
+        [
+            params[2],
+            params[3]
+        ],
+        rtol=0.0,
+        atol=1e-6
+    )
+
+    print('[PASS] Adaptive R feature names and values')
+
+    # ----------------------------------------------------
+    # Validate full adaptive R parameter range
+    # ----------------------------------------------------
+
+    max_params = [
+        10.0,
+        20.0,
+        200.0,
+        200.0,
+        1.0
+    ]
+
+    max_result = compute_motion_features(
+        v,
+        omega,
+        max_params
+    )
+
+    np.testing.assert_allclose(
+        max_result['vector'],
+        [
+            0.3,
+            -0.2,
+            0.7,
+            10.0,
+            20.0,
+            200.0,
+            200.0,
+            1.0
+        ],
+        rtol=0.0,
+        atol=1e-6
+    )
+
+    np.testing.assert_allclose(
+        [
+            max_result['alpha_Rv'],
+            max_result['alpha_Rw']
+        ],
+        [200.0, 200.0],
+        rtol=0.0,
+        atol=1e-6
+    )
+
+    print('[PASS] Full adaptive R parameter range')
 
     # ----------------------------------------------------
     # Invalid velocity test
