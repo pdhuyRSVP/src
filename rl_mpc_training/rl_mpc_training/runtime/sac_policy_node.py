@@ -61,6 +61,8 @@ from rl_mpc_training.utils.sac_training_action_adapter import (
 )
 
 from rl_mpc_training.utils.action_mapping import (
+    MPC_PARAM_MIN,
+    MPC_PARAM_MAX,
     map_action_to_mpc
 )
 
@@ -131,7 +133,7 @@ class SACPolicyNode(Node):
 
         self.declare_parameter(
             'initial_mpc_params',
-            [1.0, 1.0, 1.0, 1.0, 0.5]
+            map_action_to_mpc(DEFAULT_ACTION)
         )
 
         self.policy_path = Path(
@@ -192,6 +194,19 @@ class SACPolicyNode(Node):
             or not np.isfinite(self.initial_mpc_params).all()
         ):
             raise ValueError('Invalid initial MPC parameters')
+
+        if (
+            np.any(
+                self.initial_mpc_params < MPC_PARAM_MIN - 1e-8
+            )
+            or np.any(
+                self.initial_mpc_params > MPC_PARAM_MAX + 1e-8
+            )
+        ):
+            raise ValueError(
+                'Initial MPC parameters outside global bounds: '
+                f'{self.initial_mpc_params.tolist()}'
+            )
 
         if not self.policy_path.is_file():
             raise FileNotFoundError(f'Policy not found: {self.policy_path}')
@@ -506,7 +521,13 @@ class SACPolicyNode(Node):
         if not np.isfinite(values).all():
             return
 
-        if np.any(values <= 0.0):
+        # Validate adaptive MPC parameter bounds
+        tolerance = 1e-6
+
+        if (
+            np.any(values < MPC_PARAM_MIN - tolerance)
+            or np.any(values > MPC_PARAM_MAX + tolerance)
+        ):
             return
 
         self.adaptive_params = values
@@ -715,8 +736,8 @@ class SACPolicyNode(Node):
                 f'step={self.policy_step}, '
                 f'Qxy={p[0]:.3f}, '
                 f'Qyaw={p[1]:.3f}, '
-                f'Sv={p[2]:.3f}, '
-                f'Sw={p[3]:.3f}, '
+                f'Rv={p[2]:.3f}, '
+                f'Rw={p[3]:.3f}, '
                 f'v_ref={p[4]:.3f}, '
                 f'ack={ack_time * 1000.0:.3f} ms'
             )
@@ -1258,8 +1279,8 @@ class SACPolicyNode(Node):
                 f'step={self.policy_step}, '
                 f'Qxy={proposed_params[0]:.3f}, '
                 f'Qyaw={proposed_params[1]:.3f}, '
-                f'Sv={proposed_params[2]:.3f}, '
-                f'Sw={proposed_params[3]:.3f}, '
+                f'Rv={proposed_params[2]:.3f}, '
+                f'Rw={proposed_params[3]:.3f}, '
                 f'v_ref={proposed_params[4]:.3f}, '
                 f'inference={inference_time * 1000.0:.3f} ms'
             )
