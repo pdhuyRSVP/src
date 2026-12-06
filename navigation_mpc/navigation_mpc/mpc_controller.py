@@ -38,7 +38,7 @@ class MPCController(Node):
         self.v_ref = 0.5
 
         # Input limits
-        self.v_min = -0.20
+        self.v_min = -0.10
         self.v_max = 1.0
 
         self.w_min = -0.5
@@ -48,7 +48,7 @@ class MPCController(Node):
         self.a_w_max = 0.2
 
         # Goal condition
-        self.goal_tolerance = 0.10
+        self.goal_tolerance = 0.15
 
         # Final yaw condition
         self.goal_yaw_tolerance = 0.10

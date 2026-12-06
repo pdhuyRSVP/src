@@ -7,7 +7,7 @@ waypoint_manager:
     # Waypoint reaching condition
     # ============================================================
 
-    position_tolerance: 0.10
+    position_tolerance: 0.15
     arrival_hold_time: 1.0
 
     check_yaw: true
