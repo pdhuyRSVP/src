@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-"""Step 4.1.3b - Test adaptive MPC updates during an episode."""
+"""Test adaptive MPC updates during an episode."""
 
 import threading
 import time
@@ -11,7 +11,7 @@ from rclpy.executors import SingleThreadedExecutor
 
 from rl_mpc_training.ros.ros_bridge import RosBridge
 
-from rl_mpc_training.training.test_bridge_sequence import (
+from rl_mpc_training.testing.test_bridge_sequence import (
     wait_for_required_services,
     call_trigger,
     check_ack,
@@ -22,10 +22,18 @@ from rl_mpc_training.training.test_bridge_sequence import (
     ERROR_PHASES
 )
 
+from rl_mpc_training.utils.action_mapping import (
+    map_action_to_mpc
+)
 
-DEFAULT_PARAMS = [1.0, 1.0, 1.0, 1.0, 0.5]
+from rl_mpc_training.utils.sac_action_guard import (
+    DEFAULT_ACTION,
+    TEST_ACTION
+)
 
-TEST_PARAMS = [1.5, 2.0, 2.0, 3.0, 0.1]
+DEFAULT_PARAMS = map_action_to_mpc(DEFAULT_ACTION)
+
+TEST_PARAMS = map_action_to_mpc(TEST_ACTION)
 
 
 # ========================================================

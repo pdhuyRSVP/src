@@ -11,7 +11,7 @@ from rl_mpc_training.utils.action_mapping import (
     map_action_to_mpc
 )
 
-from rl_mpc_training.training.test_adaptive_running import (
+from rl_mpc_training.testing.test_adaptive_running import (
     wait_for_solver_success
 )
 
