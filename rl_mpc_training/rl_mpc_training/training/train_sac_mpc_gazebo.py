@@ -1079,7 +1079,6 @@ def main():
     # ================================================
 
     print(
-        '\nStep 4.5.2a - '
         'SAC-MPC Training Configuration'
     )
 
