@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-"""Step 4.2.5d.1 - Collect one real Gymnasium episode."""
+"""Collect one real Gymnasium episode."""
 
 import time
 
@@ -25,14 +25,9 @@ from rl_mpc_training.utils.action_mapping import (
 # Test configuration
 # ======================================================
 
-DEFAULT_ACTION = np.array(
-    [-1.0, -1.0, -1.0, -1.0, 1.0],
-    dtype=np.float32
-)
-
-TEST_ACTION = np.array(
-    [-0.9, -0.9, -0.5, -0.5, 0.0],
-    dtype=np.float32
+from rl_mpc_training.utils.sac_action_guard import (
+    DEFAULT_ACTION,
+    TEST_ACTION
 )
 
 MAX_STEPS = 160

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-"""Step 4.3d.1 - Live SAC Shadow Policy Integration Test.
+"""Live SAC Shadow Policy Integration Test.
 
 The SAC policy observes the real Gymnasium state and proposes
 actions, but its actions are NEVER sent to MPC.
@@ -22,7 +22,7 @@ from rl_mpc_training.env.rl_mpc_env import (
     RLMPCEnv
 )
 
-from rl_mpc_training.training.test_sac_collection_episode import (
+from rl_mpc_training.testing.test_sac_collection_episode import (
     select_action,
     validate_observation
 )

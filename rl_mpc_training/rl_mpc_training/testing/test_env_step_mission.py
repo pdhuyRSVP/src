@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-"""Step 4.2.3d - Full Gymnasium step mission test."""
+"""Full Gymnasium step mission test."""
 
 import time
 import numpy as np
@@ -11,14 +11,13 @@ from rl_mpc_training.utils.action_mapping import (
 )
 
 
-DEFAULT_ACTION = np.array(
-    [-1.0, -1.0, -1.0, -1.0, 1.0],
-    dtype=np.float32
+from rl_mpc_training.utils.sac_action_guard import (
+    DEFAULT_ACTION,
+    TEST_ACTION
 )
 
-TEST_ACTION = np.array(
-    [-0.9, -0.9, -0.5, -0.5, 0.0],
-    dtype=np.float32
+from rl_mpc_training.utils.sac_transition import (
+    REWARD_KEYS
 )
 
 MAX_STEPS = 160
@@ -121,14 +120,8 @@ def main():
         reward_values = []
 
         reward_component_totals = {
-            'progress': 0.0,
-            'path': 0.0,
-            'heading': 0.0,
-            'clearance': 0.0,
-            'unknown_lidar': 0.0,
-            'action_change': 0.0,
-            'time': 0.0,
-            'terminal': 0.0,
+            key: 0.0
+            for key in REWARD_KEYS
         }
 
         near_obstacle_steps = 0

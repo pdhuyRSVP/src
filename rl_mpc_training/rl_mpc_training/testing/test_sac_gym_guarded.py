@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-"""Step 4.3d.2b: Controlled SAC -> Action Guard -> MPC in Gazebo.
+"""Controlled SAC -> Action Guard -> MPC in Gazebo.
 
 One CLEAR episode, deterministic untrained Actor, no training updates.
 Do not use this test on physical hardware.
@@ -14,7 +14,7 @@ import torch
 from rl_mpc_training.agents.sac_agent import SACAgent
 from rl_mpc_training.env.rl_mpc_env import RLMPCEnv
 
-from rl_mpc_training.training.test_sac_collection_episode import (
+from rl_mpc_training.testing.test_sac_collection_episode import (
     validate_observation,
 )
 

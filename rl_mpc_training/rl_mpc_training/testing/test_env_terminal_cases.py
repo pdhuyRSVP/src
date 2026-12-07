@@ -8,9 +8,8 @@ import numpy as np
 from rl_mpc_training.env.rl_mpc_env import RLMPCEnv
 
 
-DEFAULT_ACTION = np.array(
-    [-1.0, -1.0, -1.0, -1.0, 1.0],
-    dtype=np.float32
+from rl_mpc_training.utils.sac_action_guard import (
+    DEFAULT_ACTION
 )
 
 

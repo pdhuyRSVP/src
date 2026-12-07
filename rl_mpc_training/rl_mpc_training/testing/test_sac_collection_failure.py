@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-"""Step 4.2.5d.3 - Real failure transition collection test."""
+"""Real failure transition collection test."""
 
 import time
 import numpy as np
@@ -15,12 +15,12 @@ from rl_mpc_training.utils.sac_replay_buffer import (
     SACReplayBuffer
 )
 
-from rl_mpc_training.training.test_env_terminal_cases import (
+from rl_mpc_training.testing.test_env_terminal_cases import (
     DEFAULT_ACTION,
     EXPECTED
 )
 
-from rl_mpc_training.training.test_sac_collection_episode import (
+from rl_mpc_training.testing.test_sac_collection_episode import (
     validate_observation
 )
 

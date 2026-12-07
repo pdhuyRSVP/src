@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Step 4.3c: SACAgent updates on actual SACReplayBuffer minibatches.
+"""SACAgent updates on actual SACReplayBuffer minibatches.
 
 This is a CPU-only integration test using *synthetic, policy-valid*
 SACTransitions. It does not control ROS2/Gazebo and does not prove
@@ -12,7 +12,10 @@ import torch
 from rl_mpc_training.agents.sac_agent import SACAgent
 from rl_mpc_training.utils.reward_function import TERMINAL_REWARDS
 from rl_mpc_training.utils.sac_replay_buffer import SACReplayBuffer
-from rl_mpc_training.utils.sac_transition import build_sac_transition
+from rl_mpc_training.utils.sac_transition import (
+    REWARD_KEYS,
+    build_sac_transition
+)
 
 
 SEED = 431
@@ -27,11 +30,6 @@ TERMINAL_PHASES = (
     'EPISODE_COLLISION',
     'EPISODE_TIMEOUT',
     'EPISODE_PLANNING_FAILURE',
-)
-
-REWARD_KEYS = (
-    'progress', 'path', 'heading', 'clearance',
-    'unknown_lidar', 'action_change', 'time', 'terminal',
 )
 
 
@@ -126,6 +124,10 @@ def make_transition(
 
         components['clearance'] = -float(
             rng.uniform(0.0, 0.25)
+        )
+
+        components['control_effort'] = -float(
+            rng.uniform(0.0, 0.15)
         )
 
         components['time'] = -0.02
@@ -835,7 +837,6 @@ def test_agent_updates(buffer, all_data, phases):
 def main():
 
     print(
-        '\nStep 4.3c - SAC x '
         'SACReplayBuffer (CPU only)'
     )
 

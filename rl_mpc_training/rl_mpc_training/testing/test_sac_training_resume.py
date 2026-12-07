@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Step 4.3e.5b - SAC training resume integration test.
+"""SAC training resume integration test.
 
 CPU only. Compare:
     A) 8 uninterrupted episodes
@@ -31,7 +31,7 @@ from rl_mpc_training.training.sac_training_checkpoint import (
     export_training_csv,
 )
 
-from rl_mpc_training.training.test_sac_training_loop import (
+from rl_mpc_training.testing.test_sac_training_loop import (
     FakeRLMPCEnv,
 )
 

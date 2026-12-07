@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Step 4.3e.2: one live Gazebo episode using SAC command coordinates.
+"""One live Gazebo episode using SAC command coordinates.
 
 No optimization. Actor commands u are saved in Replay Buffer, while the
 state-dependent adapter outputs the actual MPC actions a=T(obs,u).
@@ -14,7 +14,7 @@ import torch
 from rl_mpc_training.agents.sac_agent import SACAgent
 from rl_mpc_training.env.rl_mpc_env import RLMPCEnv
 
-from rl_mpc_training.training.test_sac_collection_episode import (
+from rl_mpc_training.testing.test_sac_collection_episode import (
     validate_observation,
 )
 

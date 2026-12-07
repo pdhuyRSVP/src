@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Step 4.2.5d.2: Real multi-episode Gymnasium -> SAC Replay Buffer test."""
+"""Real multi-episode Gymnasium -> SAC Replay Buffer test."""
 
 import time
 import numpy as np
@@ -8,7 +8,7 @@ from rl_mpc_training.env.rl_mpc_env import RLMPCEnv
 from rl_mpc_training.utils.action_mapping import map_action_to_mpc
 from rl_mpc_training.utils.sac_transition import build_sac_transition
 from rl_mpc_training.utils.sac_replay_buffer import SACReplayBuffer
-from rl_mpc_training.training.test_sac_collection_episode import (
+from rl_mpc_training.testing.test_sac_collection_episode import (
     DEFAULT_ACTION, select_action, validate_observation
 )
 
