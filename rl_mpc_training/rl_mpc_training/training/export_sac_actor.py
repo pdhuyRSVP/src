@@ -21,7 +21,11 @@ from rl_mpc_training.agents.sac_networks import (
     SquashedGaussianActor,
 )
 
-POLICY_FORMAT = 'sac_mpc_actor_v1'
+from rl_mpc_training.training.sac_training_checkpoint import (
+    VERSION as CHECKPOINT_VERSION
+)
+
+POLICY_FORMAT = 'sac_mpc_actor_v2'
 
 EXPORTABLE_TERMINAL_PHASES = frozenset({
     'EPISODE_SUCCESS',
@@ -101,8 +105,13 @@ def export_actor(checkpoint_path, output_path, expected_episodes=None):
     checkpoint = torch.load(
         checkpoint_path, map_location='cpu', weights_only=False
     )
-    if not isinstance(checkpoint, dict) or checkpoint.get('version') != 1:
-        raise ValueError('Unsupported training checkpoint version')
+    if (
+        not isinstance(checkpoint, dict)
+        or checkpoint.get('version') != CHECKPOINT_VERSION
+    ):
+        raise ValueError(
+            'Unsupported training checkpoint version'
+        )
 
     agent_state = checkpoint['agent']
     trainer_state = checkpoint['trainer']
@@ -181,6 +190,18 @@ def export_actor(checkpoint_path, output_path, expected_episodes=None):
         'source_checkpoint_sha256': sha256_file(checkpoint_path),
 
         'inference_mode': 'deterministic',
+
+        'checkpoint_version': CHECKPOINT_VERSION,
+
+        'mpc_adaptation': 'Q_R_v_ref',
+
+        'mpc_parameter_order': [
+            'alpha_Qxy',
+            'alpha_Qyaw',
+            'alpha_Rv',
+            'alpha_Rw',
+            'v_ref'
+        ],
     }
 
     policy = {

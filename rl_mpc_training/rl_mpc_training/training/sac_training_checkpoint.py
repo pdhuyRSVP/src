@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""4.3e.5a: episode-boundary SAC checkpoint and CSV export.
+"""Episode-boundary SAC checkpoint and CSV export.
 
 CPU-only. Only load checkpoint files created by this project.
 """
@@ -16,7 +16,7 @@ import numpy as np
 import torch
 
 
-VERSION = 1
+VERSION = 2
 
 BUFFER_ARRAYS = (
     'observations',

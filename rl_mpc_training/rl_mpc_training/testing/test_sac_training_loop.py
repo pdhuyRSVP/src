@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Step 4.3e.3: CPU-only SAC training-loop integration test.
+"""CPU-only SAC training-loop integration test.
 
 Uses a lightweight fake Gymnasium environment with realistic
 ACK, observation, reward and terminal metadata.
@@ -363,7 +363,6 @@ class FakeRLMPCEnv:
 def main():
 
     print(
-        '\nStep 4.3e.3 - '
         'SAC Training Loop (CPU only)'
     )
 

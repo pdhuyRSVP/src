@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-"""Step 4.3e.5a - SAC Checkpoint and CSV tests.
+"""SAC Checkpoint and CSV tests.
 
 CPU only. Reuses the FakeRLMPCEnv from Step 4.3e.3.
 """
@@ -21,7 +21,7 @@ from rl_mpc_training.training.sac_training_loop import (
     TrainingConfig,
 )
 
-from rl_mpc_training.training.test_sac_training_loop import (
+from rl_mpc_training.testing.test_sac_training_loop import (
     FakeRLMPCEnv,
 )
 
@@ -30,6 +30,7 @@ from rl_mpc_training.utils.sac_replay_buffer import (
 )
 
 from rl_mpc_training.training.sac_training_checkpoint import (
+    VERSION,
     BUFFER_ARRAYS,
     save_checkpoint,
     load_checkpoint,
@@ -91,7 +92,6 @@ def expect_value_error(callback, label):
 def main():
 
     print(
-        '\nStep 4.3e.5a - '
         'SAC Checkpoint and CSV (CPU only)'
     )
 
@@ -177,6 +177,19 @@ def main():
 
             assert checkpoint.stat().st_size > 0
 
+            # Verify Adaptive R checkpoint version
+            payload = torch.load(
+                checkpoint,
+                map_location='cpu',
+                weights_only=False
+            )
+
+            assert VERSION == 2
+
+            assert payload['version'] == VERSION
+
+            print('[PASS] Adaptive R checkpoint version')
+
             outputs = export_training_csv(
                 Path(directory) / 'logs',
                 trainer
@@ -224,6 +237,29 @@ def main():
             )
 
             try:
+
+                # --------------------------------------
+                # Reject legacy Adaptive S checkpoint
+                # --------------------------------------
+
+                legacy_checkpoint = (
+                    Path(directory) / 'legacy_adaptive_S.pt'
+                )
+
+                torch.save(
+                    {'version': 1},
+                    legacy_checkpoint
+                )
+
+                expect_value_error(
+                    lambda: load_checkpoint(
+                        legacy_checkpoint,
+                        restored,
+                        buf2,
+                        trainer2
+                    ),
+                    'Legacy Adaptive S checkpoint rejected'
+                )
 
                 metadata = load_checkpoint(
                     checkpoint,
