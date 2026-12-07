@@ -437,6 +437,204 @@ def main():
     print('[PASS] Reward independent of absolute R weights')
 
     # --------------------------------------------
+    # Control effort penalty
+    # --------------------------------------------
+
+    def effort_reward(v, omega):
+
+        obs = current.copy()
+
+        obs[22] = v
+        obs[23] = omega
+
+        obs[24] = obs[29] - obs[22]
+
+        return reward(previous, obs)
+
+
+    # Test 1: Stationary robot
+    zero_effort = effort_reward(
+        v=0.0,
+        omega=0.0
+    )
+
+    assert (
+        zero_effort['components']['control_effort']
+        == 0.0
+    )
+
+    print('[PASS] Zero velocity produces zero effort penalty')
+
+
+    # Test 2: Linear effort
+    linear = effort_reward(
+        v=0.5,
+        omega=0.0
+    )
+
+    np.testing.assert_allclose(
+        linear['components']['control_effort'],
+        -0.0125,
+        rtol=0.0,
+        atol=1e-7
+    )
+
+    print('[PASS] Linear effort penalty verified')
+
+
+    # Test 3: Angular effort
+    angular = effort_reward(
+        v=0.0,
+        omega=0.5
+    )
+
+    np.testing.assert_allclose(
+        angular['components']['control_effort'],
+        -0.1,
+        rtol=0.0,
+        atol=1e-7
+    )
+
+    print('[PASS] Angular effort penalty verified')
+
+
+    # Test 4: Combined control effort
+    combined = effort_reward(
+        v=0.5,
+        omega=0.3
+    )
+
+    np.testing.assert_allclose(
+        combined['components']['control_effort'],
+        -0.0485,
+        rtol=0.0,
+        atol=1e-7
+    )
+
+    print('[PASS] Combined control effort verified')
+
+
+    # Test 5: Maximum nominal effort
+    maximum = effort_reward(
+        v=1.0,
+        omega=0.5
+    )
+
+    np.testing.assert_allclose(
+        maximum['components']['control_effort'],
+        -0.15,
+        rtol=0.0,
+        atol=1e-7
+    )
+
+    print('[PASS] Maximum nominal effort penalty verified')
+
+
+    # Test 6: Direction independence
+    positive = effort_reward(
+        v=0.1,
+        omega=0.3
+    )
+
+    negative = effort_reward(
+        v=-0.1,
+        omega=-0.3
+    )
+
+    np.testing.assert_allclose(
+        positive['components']['control_effort'],
+        negative['components']['control_effort'],
+        rtol=0.0,
+        atol=1e-7
+    )
+
+    print('[PASS] Effort penalty independent of motion direction')
+
+
+    # Test 7: Penalty increases with linear velocity
+    low_v = effort_reward(
+        v=0.2,
+        omega=0.0
+    )
+
+    high_v = effort_reward(
+        v=0.8,
+        omega=0.0
+    )
+
+    assert (
+        high_v['components']['control_effort']
+        < low_v['components']['control_effort']
+    )
+
+    print('[PASS] Effort penalty increases with linear speed')
+
+
+    # Test 8: Penalty increases with angular velocity
+    low_w = effort_reward(
+        v=0.0,
+        omega=0.1
+    )
+
+    high_w = effort_reward(
+        v=0.0,
+        omega=0.4
+    )
+
+    assert (
+        high_w['components']['control_effort']
+        < low_w['components']['control_effort']
+    )
+
+    print('[PASS] Effort penalty increases with angular speed')
+
+
+    # Test 9: Reward component consistency
+    assert len(combined['components']) == 9
+
+    np.testing.assert_allclose(
+        combined['total'],
+        sum(combined['components'].values()),
+        rtol=0.0,
+        atol=1e-8
+    )
+
+    print('[PASS] Nine reward components included in total reward')
+
+    # Test 10: Effort independent of adaptive R weights
+    low_R_motion = low_current.copy()
+    high_R_motion = high_current.copy()
+
+    for obs in (low_R_motion, high_R_motion):
+
+        obs[22] = 0.5
+        obs[23] = 0.3
+        obs[24] = obs[29] - obs[22]
+
+    low_R_effort = reward(
+        low_previous,
+        low_R_motion,
+        prev_action=low_R_action,
+        curr_action=low_R_action
+    )
+
+    high_R_effort = reward(
+        high_previous,
+        high_R_motion,
+        prev_action=high_R_action,
+        curr_action=high_R_action
+    )
+
+    np.testing.assert_allclose(
+        low_R_effort['components']['control_effort'],
+        high_R_effort['components']['control_effort'],
+        rtol=0.0,
+        atol=1e-8
+    )
+
+    print('[PASS] Control effort independent of absolute R weights')
+
+    # --------------------------------------------
     # Terminal rewards
     # --------------------------------------------
 

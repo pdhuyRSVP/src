@@ -22,6 +22,7 @@ REWARD_KEYS = (
     'clearance',
     'unknown_lidar',
     'action_change',
+    'control_effort',
     'time',
     'terminal',
 )

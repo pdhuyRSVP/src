@@ -1350,6 +1350,7 @@ class RLMPCEnv(gym.Env):
             'clearance': 0.0,
             'unknown_lidar': 0.0,
             'action_change': 0.0,
+            'control_effort': 0.0,
             'time': 0.0,
             'terminal': terminal_reward
         }

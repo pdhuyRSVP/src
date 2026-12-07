@@ -10,6 +10,7 @@ import numpy as np
 # ========================================================
 
 MAX_SPEED_MPS = 1.0
+MAX_ANGULAR_SPEED_RADPS = 0.5
 NOMINAL_DT_S = 0.5
 
 PATH_SCALE_M = 0.5
@@ -27,6 +28,8 @@ W_CLEARANCE = 2.0
 W_ACTION_CHANGE = 2.0
 W_UNKNOWN_LIDAR = 0.0
 W_TIME = 0.02
+W_LINEAR_EFFORT = 0.05
+W_ANGULAR_EFFORT = 0.1
 
 
 TERMINAL_REWARDS = {
@@ -275,7 +278,27 @@ def compute_reward(
     )
 
     # ----------------------------------------------------
-    # 8. Time penalty
+    # 8. Control effort penalty
+    # ----------------------------------------------------
+
+    v = float(current[22])
+    omega = float(current[23])
+
+    linear_effort = (
+        v / MAX_SPEED_MPS
+    ) ** 2
+
+    angular_effort = (
+        omega / MAX_ANGULAR_SPEED_RADPS
+    ) ** 2
+
+    r_effort = (
+        -W_LINEAR_EFFORT * linear_effort
+        -W_ANGULAR_EFFORT * angular_effort
+    )
+
+    # ----------------------------------------------------
+    # 9. Time penalty
     # ----------------------------------------------------
 
     r_time = (
@@ -283,13 +306,13 @@ def compute_reward(
     )
 
     # ----------------------------------------------------
-    # 9. Terminal reward
+    # 10. Terminal reward
     # ----------------------------------------------------
 
     r_terminal = TERMINAL_REWARDS[phase]
 
     # ----------------------------------------------------
-    # 10. Total reward
+    # 11. Total reward
     # ----------------------------------------------------
 
     components = {
@@ -299,6 +322,7 @@ def compute_reward(
         'clearance': float(r_clearance),
         'unknown_lidar': float(r_unknown),
         'action_change': float(r_action),
+        'control_effort': float(r_effort),
         'time': float(r_time),
         'terminal': float(r_terminal),
     }
@@ -320,6 +344,12 @@ def compute_reward(
 
             'unknown_sector_fraction': unknown_fraction,
             'action_change': action_change,
+
+            'linear_speed_mps': float(v),
+            'angular_speed_radps': float(omega),
+            'linear_effort': float(linear_effort),
+            'angular_effort': float(angular_effort),
+
             'dt_s': dt_s,
         }
     }

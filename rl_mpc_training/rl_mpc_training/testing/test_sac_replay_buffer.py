@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 
-"""Step 4.2.5c - SAC Replay Buffer unit tests."""
+"""SAC Replay Buffer unit tests."""
 
 from dataclasses import replace
 
 import numpy as np
 
 from rl_mpc_training.utils.sac_transition import (
+    REWARD_KEYS,
     build_sac_transition
 )
 
@@ -14,7 +15,7 @@ from rl_mpc_training.utils.sac_replay_buffer import (
     SACReplayBuffer
 )
 
-from rl_mpc_training.training.test_sac_transition import (
+from rl_mpc_training.testing.test_sac_transition import (
     make_case
 )
 
@@ -98,7 +99,20 @@ def main():
     assert batch['next_observations'].shape == (4, 30)
     assert batch['bootstrap_masks'].shape == (4, 1)
 
-    assert batch['reward_components'].shape == (4, 8)
+    assert len(REWARD_KEYS) == 9
+
+    assert batch['reward_components'].shape == (4, len(REWARD_KEYS))
+
+    effort_index = REWARD_KEYS.index('control_effort')
+
+    np.testing.assert_allclose(
+        batch['reward_components'][:, effort_index],
+        -0.05,
+        rtol=0.0,
+        atol=1e-7
+    )
+
+    print('[PASS] Control effort stored in Replay Buffer')
 
     assert batch['observations'].dtype == np.float32
     assert batch['actions'].dtype == np.float32

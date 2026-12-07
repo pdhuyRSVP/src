@@ -13,10 +13,8 @@ from rl_mpc_training.utils.reward_function import (
     TERMINAL_REWARDS
 )
 
-
-DEFAULT_ACTION = np.array(
-    [-1.0, -1.0, -1.0, -1.0, 1.0],
-    dtype=np.float32
+from rl_mpc_training.utils.sac_action_guard import (
+    DEFAULT_ACTION
 )
 
 
@@ -56,6 +54,7 @@ def make_case(
         'clearance': 0.0,
         'unknown_lidar': 0.0,
         'action_change': 0.0,
+        'control_effort': 0.0,
         'time': 0.0,
         'terminal': TERMINAL_REWARDS[phase]
     }
@@ -63,6 +62,7 @@ def make_case(
     if applied and not reused:
 
         components['progress'] = 1.0
+        components['control_effort'] = -0.05
         components['time'] = -0.02
 
     reward = sum(
