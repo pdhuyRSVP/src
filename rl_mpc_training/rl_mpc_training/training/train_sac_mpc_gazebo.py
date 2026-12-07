@@ -61,9 +61,10 @@ GOAL_CANDIDATES = (
 
     # Group 1: Bottom
     (10.0, 0.0, 0.0),
-    (20.0, 0.0, pi / 2),
+    (18.0, 0.0, pi / 2),
+    (25.0, 0.0, pi),
     (34.0, 0.0, -pi / 6),
-    (43.0, 0.0, 0.0),
+    (45.0, 0.0, 0.0),
     (51.0, 0.0, pi),
     (60.0, 0.0, -pi / 4),
 
@@ -107,7 +108,7 @@ CONTINUABLE_TERMINAL_PHASES = frozenset({
 
 TOTAL_EPISODES = 3000
 
-EPISODES_PER_SESSION = 3000
+EPISODES_PER_SESSION = 300
 
 BUFFER_CAPACITY = 4096
 
@@ -1096,10 +1097,10 @@ def main():
     # ================================================
 
     answer = input(
-        'Type TRAIN_CLEAR to continue: '
+        'Type TRAIN to continue: '
     ).strip().upper()
 
-    if answer != 'TRAIN_CLEAR':
+    if answer != 'TRAIN':
 
         print('Cancelled')
         return
