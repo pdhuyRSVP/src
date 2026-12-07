@@ -15,12 +15,15 @@ NOMINAL_DT_S = 0.5
 PATH_SCALE_M = 0.5
 HEADING_SCALE_RAD = 0.8
 
-SAFE_DISTANCE_M = 0.75
+# Obstacle-dependent speed limits
+OBSTACLE_NEAR_M = 0.4
+OBSTACLE_FAR_M = 1.5
+CRAWL_SPEED_MPS = 0.2
 
 W_PROGRESS = 1.5
 W_PATH = 0.6
 W_HEADING = 0.3
-W_CLEARANCE = 0.8
+W_CLEARANCE = 2.0
 W_ACTION_CHANGE = 2.0
 W_UNKNOWN_LIDAR = 0.0
 W_TIME = 0.02
@@ -173,7 +176,7 @@ def compute_reward(
     )
 
     # ----------------------------------------------------
-    # 5. LiDAR clearance penalty
+    # 5. Obstacle-dependent speed penalty
     # ----------------------------------------------------
 
     distances = current[7:12]
@@ -197,6 +200,12 @@ def compute_reward(
         & (hit_mask == 1.0)
     )
 
+    # Actual forward velocity from odometry
+    forward_speed = max(
+        0.0,
+        float(current[22])
+    )
+
     if np.any(hit_sectors):
 
         min_distance = float(
@@ -206,20 +215,39 @@ def compute_reward(
         if min_distance < 0.0:
             raise ValueError('Negative LiDAR distance')
 
-        proximity = np.clip(
-            (SAFE_DISTANCE_M - min_distance)
-            / SAFE_DISTANCE_M,
-            0.0,
-            1.0
+        # Normalize obstacle distance
+        distance_ratio = float(
+            np.clip(
+                (min_distance - OBSTACLE_NEAR_M)
+                / (OBSTACLE_FAR_M - OBSTACLE_NEAR_M),
+                0.0,
+                1.0
+            )
+        )
+
+        # Distance-dependent speed threshold
+        speed_limit = (
+            CRAWL_SPEED_MPS
+            + (MAX_SPEED_MPS - CRAWL_SPEED_MPS)
+            * distance_ratio
         )
 
     else:
 
+        # No valid obstacle hit available
         min_distance = None
-        proximity = 0.0
+        speed_limit = MAX_SPEED_MPS
+
+    # Penalize only speed exceeding the threshold
+    speed_excess = max(
+        0.0,
+        forward_speed - speed_limit
+    )
 
     r_clearance = (
-        -W_CLEARANCE * proximity ** 2
+        -W_CLEARANCE
+        * speed_excess
+        / MAX_SPEED_MPS
     )
 
     # ----------------------------------------------------
@@ -284,7 +312,12 @@ def compute_reward(
             'progress_m': float(progress_m),
             'e_path_m': float(e_path),
             'e_heading_rad': float(e_heading),
+
             'min_hit_distance_m': min_distance,
+            'forward_speed_mps': float(forward_speed),
+            'obstacle_speed_limit_mps': float(speed_limit),
+            'obstacle_speed_excess_mps': float(speed_excess),
+
             'unknown_sector_fraction': unknown_fraction,
             'action_change': action_change,
             'dt_s': dt_s,

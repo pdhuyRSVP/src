@@ -34,6 +34,13 @@ def make_observation(distance=10.0):
     # MPC parameters
     raw[25:30] = map_action_to_mpc(DEFAULT_ACTION)
 
+    # Default stationary motion
+    raw[22] = 0.0
+    raw[23] = 0.0
+
+    # Reference speed difference
+    raw[24] = raw[29] - raw[22]
+
     return raw
 
 
@@ -133,23 +140,191 @@ def main():
     print('[PASS] Heading error penalized')
 
     # --------------------------------------------
-    # Obstacle proximity
+    # Obstacle-dependent speed penalty
     # --------------------------------------------
 
-    near_obstacle = current.copy()
-    near_obstacle[7] = 0.3
+    def obstacle_reward(distance, speed):
 
-    with_obstacle = reward(
-        previous,
-        near_obstacle
+        obs = current.copy()
+
+        obs[7:12] = 3.0
+        obs[7] = distance
+
+        obs[22] = speed
+        obs[24] = obs[29] - obs[22]
+
+        return reward(previous, obs)
+
+
+    # Test 1: No penalty in open space
+    open_space = obstacle_reward(
+        distance=3.0,
+        speed=1.0
     )
 
-    assert with_obstacle['total'] < forward['total']
+    np.testing.assert_allclose(
+        open_space['components']['clearance'],
+        0.0,
+        atol=1e-7
+    )
 
-    print('[PASS] Obstacle proximity penalized')
+    print('[PASS] High speed allowed in open space')
+
+
+    # Test 2: Slow motion near obstacle
+    near_slow = obstacle_reward(
+        distance=0.3,
+        speed=0.2
+    )
+
+    np.testing.assert_allclose(
+        near_slow['components']['clearance'],
+        0.0,
+        atol=1e-7
+    )
+
+    print('[PASS] Slow motion near obstacle not penalized')
+
+
+    # Test 3: High speed near obstacle
+    near_fast = obstacle_reward(
+        distance=0.3,
+        speed=0.6
+    )
+
+    np.testing.assert_allclose(
+        near_fast['components']['clearance'],
+        -0.8,
+        atol=1e-7
+    )
+
+    assert (
+        near_fast['components']['clearance']
+        < near_slow['components']['clearance']
+    )
+
+    print('[PASS] High speed near obstacle penalized')
+
+
+    # Test 4: Penalty increases with speed
+    medium_speed = obstacle_reward(
+        distance=0.3,
+        speed=0.5
+    )
+
+    high_speed = obstacle_reward(
+        distance=0.3,
+        speed=1.0
+    )
+
+    assert (
+        high_speed['components']['clearance']
+        < medium_speed['components']['clearance']
+    )
+
+    print('[PASS] Penalty increases with forward speed')
+
+
+    # Test 5: Penalty increases as obstacle gets closer
+    far_obstacle = obstacle_reward(
+        distance=1.0,
+        speed=0.8
+    )
+
+    near_obstacle = obstacle_reward(
+        distance=0.4,
+        speed=0.8
+    )
+
+    assert (
+        near_obstacle['components']['clearance']
+        < far_obstacle['components']['clearance']
+    )
+
+    print('[PASS] Penalty increases as obstacle gets closer')
+
+
+    # Test 6: Intermediate distance interpolation
+    intermediate = obstacle_reward(
+        distance=0.75,
+        speed=0.6
+    )
+
+    expected_limit = (
+        0.2 + (1.0 - 0.2)
+        * (0.75 - 0.4) / (1.5 - 0.4)
+    )
+
+    expected_penalty = (
+        -2.0 * (0.6 - expected_limit)
+    )
+
+    np.testing.assert_allclose(
+        intermediate['metrics']['obstacle_speed_limit_mps'],
+        expected_limit,
+        atol=1e-7
+    )
+
+    np.testing.assert_allclose(
+        intermediate['components']['clearance'],
+        expected_penalty,
+        atol=1e-7
+    )
+
+    print('[PASS] Distance-dependent speed limit verified')
+
+
+    # Test 7: Stationary robot near obstacle
+    stationary_near = obstacle_reward(
+        distance=0.3,
+        speed=0.0
+    )
+
+    assert stationary_near['components']['clearance'] == 0.0
+
+    print('[PASS] Stationary robot near obstacle not penalized')
+
+
+    # Test 8: No forward penalty when reversing
+    reverse_near = obstacle_reward(
+        distance=0.3,
+        speed=-0.1
+    )
+
+    assert reverse_near['components']['clearance'] == 0.0
+
+    print('[PASS] Forward obstacle penalty ignores reverse motion')
+
+
+    # Test 9: No obstacle detected
+    no_obstacle = current.copy()
+
+    no_obstacle[7:12] = 12.0
+    no_obstacle[12:17] = 1.0
+    no_obstacle[17:22] = 0.0
+
+    no_obstacle[22] = 1.0
+    no_obstacle[24] = no_obstacle[29] - no_obstacle[22]
+
+    without_obstacle = reward(
+        previous,
+        no_obstacle
+    )
+
+    assert (
+        without_obstacle['components']['clearance']
+        == 0.0
+    )
+
+    assert (
+        without_obstacle['metrics']['min_hit_distance_m']
+        is None
+    )
+
+    print('[PASS] No clearance penalty without obstacle hits')
 
     # --------------------------------------------
-    # Invalid LiDAR sector
+    # Unknown LiDAR penalty disabled
     # --------------------------------------------
 
     unknown_scan = current.copy()
@@ -163,9 +338,26 @@ def main():
         unknown_scan
     )
 
-    assert with_unknown['total'] < forward['total']
+    assert (
+        with_unknown['components']['unknown_lidar']
+        == 0.0
+    )
 
-    print('[PASS] Unknown LiDAR sector penalized')
+    np.testing.assert_allclose(
+        with_unknown['total'],
+        forward['total'],
+        rtol=0.0,
+        atol=1e-8
+    )
+
+    np.testing.assert_allclose(
+        with_unknown['metrics']['unknown_sector_fraction'],
+        0.2,
+        atol=1e-8
+    )
+
+    print('[PASS] Unknown LiDAR penalty disabled')
+    print('[PASS] Unknown LiDAR diagnostics preserved')
 
     # --------------------------------------------
     # Adaptive MPC parameter variation
