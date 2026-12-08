@@ -140,7 +140,7 @@ smoother_server:
       do_refinement: true
       refinement_num: 2
 
-      w_data: 0.2
+      w_data: 0.15
       w_smooth: 0.5
 
       enforce_path_inversion: false

@@ -30,7 +30,7 @@ class GoalManager(Node):
         self.declare_parameter('monitor_period', 0.5)
 
         # Nếu robot lệch global path quá xa -> replan
-        self.declare_parameter('path_deviation_threshold', 0.45)
+        self.declare_parameter('path_deviation_threshold', 0.3)
 
         # Tránh replan liên tục khi obstacle/costmap dao động
         self.declare_parameter('replan_cooldown', 1.0)
