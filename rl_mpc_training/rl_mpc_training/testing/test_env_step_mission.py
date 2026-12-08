@@ -113,6 +113,17 @@ def main():
         path_message_changes = 0
         action_updates = 0
 
+        replanning_steps = 0
+        replanning_dt_values = []
+
+        actions_during_replanning = 0
+
+        tracking_path_changes = 0
+
+        last_tracking_path_stamp_ns = (
+            reset_info['path_stamp_ns']
+        )
+
         terminal_info = None
 
         episode_return = 0.0
@@ -161,6 +172,22 @@ def main():
                 truncated,
                 info
             ) = env.step(action)
+
+            expected_params = map_action_to_mpc(
+                action
+            )
+
+            before_step = env.bridge.get_observation_snapshot()
+
+            (
+                observation,
+                reward,
+                terminated,
+                truncated,
+                info
+            ) = env.step(action)
+
+            after_step = env.bridge.get_observation_snapshot()
 
             # ----------------------------------------
             # Validate Gymnasium API
@@ -417,6 +444,70 @@ def main():
 
             total_skipped_ticks += skipped_ticks
 
+            # ====================================================
+            # Continuous RL during replanning
+            # ====================================================
+
+            tracking_stamp_ns = int(
+                info['path_stamp_ns']
+            )
+
+            reference_path_stamp_ns = int(
+                info['tracking_reference_path_stamp_ns']
+            )
+
+            assert tracking_stamp_ns == reference_path_stamp_ns, (
+                'Tracking path/reference identity mismatch'
+            )
+
+            if tracking_stamp_ns != last_tracking_path_stamp_ns:
+
+                tracking_path_changes += 1
+
+                last_tracking_path_stamp_ns = tracking_stamp_ns
+
+                print(
+                    '[TRACKING] MPC switched to a new path'
+                )
+
+            if info['accepted_path_invalidated']:
+
+                replanning_steps += 1
+
+                replanning_dt_values.append(actual_dt)
+
+                print(
+                    f'[REPLAN STEP {step_index:03d}] '
+                    f'dt={actual_dt:.3f}s | '
+                    f'action_applied={info["action_applied"]} | '
+                    f'path_stamp={tracking_stamp_ns} | '
+                    f'params={info["mpc_params"]}'
+                )
+
+            # Check whether an action was confirmed while the
+            # invalidated path remained active throughout the step.
+            if (
+                before_step['accepted_path_invalidated']
+                and after_step['accepted_path_invalidated']
+                and info['accepted_path_invalidated']
+                and before_step['tracking_path_stamp_ns']
+                    == tracking_stamp_ns
+                and after_step['tracking_path_stamp_ns']
+                    == tracking_stamp_ns
+                and before_step['accepted_path_count']
+                    == after_step['accepted_path_count']
+                and after_step['adaptive_ack_seq']
+                    > before_step['adaptive_ack_seq']
+                and info['action_applied']
+            ):
+
+                actions_during_replanning += 1
+
+                print(
+                    '[PASS] Action acknowledged during '
+                    'continuous replanning'
+                )
+
             # ----------------------------------------
             # Observation statistics
             # ----------------------------------------
@@ -517,6 +608,37 @@ def main():
             'Total skipped ticks:',
             total_skipped_ticks
         )
+
+        print(
+            'Tracking path changes:',
+            tracking_path_changes
+        )
+
+        print(
+            'Replanning observation steps:',
+            replanning_steps
+        )
+
+        print(
+            'Actions acknowledged during replanning:',
+            actions_during_replanning
+        )
+
+        if replanning_dt_values:
+
+            replan_dt_array = np.asarray(
+                replanning_dt_values
+            )
+
+            print(
+                'Replanning mean dt:',
+                float(np.mean(replan_dt_array))
+            )
+
+            print(
+                'Replanning max dt:',
+                float(np.max(replan_dt_array))
+            )
 
         print(
             'Episode return:',
@@ -756,17 +878,38 @@ def main():
 
         if scenario == 'OBSTACLE':
 
-            if path_message_changes > 0:
+            if tracking_path_changes > 0:
 
                 print(
-                    '[PASS] Accepted path updates observed'
+                    '[PASS] MPC tracking path updates observed'
                 )
 
             else:
 
                 print(
-                    '[WARNING] No accepted path update '
-                    'observed. Replanning was not verified.'
+                    '[WARNING] No tracking path update observed'
+                )
+
+            if actions_during_replanning > 0:
+
+                print(
+                    '[PASS] Continuous RL action updates '
+                    'during replanning verified'
+                )
+
+            elif replanning_steps > 0:
+
+                print(
+                    '[WARNING] Replanning observations collected, '
+                    'but continuous action updates during an '
+                    'entire invalid-path step were not verified'
+                )
+
+            else:
+
+                print(
+                    '[WARNING] No RL sample during replanning. '
+                    'Continuous replanning test is inconclusive.'
                 )
 
         print(
