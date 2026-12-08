@@ -240,6 +240,19 @@ class MPCController(Node):
         # an invalid global path.
         self.training_auto_resume_after_replan = False
 
+        # Enable automatic HOLD when a path is invalidated
+        # during an active training episode.
+        self.declare_parameter(
+            'training_replan_hold_enabled',
+            True
+        )
+
+        self.training_replan_hold_enabled = bool(
+            self.get_parameter(
+                'training_replan_hold_enabled'
+            ).value
+        )
+
         # Timestamp of the latest path invalidation
         self.training_last_invalid_ns = 0
 
@@ -1007,6 +1020,29 @@ class MPCController(Node):
             ):
                 return
 
+            # Record the latest path invalidation
+            self.training_last_invalid_ns = invalid_stamp_ns
+
+            # Continue tracking during replanning when automatic HOLD
+            # is disabled and MPC is actively running.
+            if (
+                not self.training_replan_hold_enabled
+                and running
+                and self.training_episode_phase == 'RUNNING'
+                and not self.training_hold
+                and self.path is not None
+                and len(self.path.poses) >= 2
+            ):
+
+                self.get_logger().warn(
+                    f'RL Episode {self.training_episode_id}: '
+                    'PATH INVALID - Continue tracking '
+                    'while waiting for a replanned path.'
+                )
+
+                return
+
+            # Original HOLD behavior
             # Clear old path
             self.path = None
 
@@ -1119,9 +1155,13 @@ class MPCController(Node):
         # 6. Reject path messages older than the last accepted path
         # ------------------------------------------------------------
 
-        if path_stamp_ns <= self.training_last_accepted_ns:
+        if path_stamp_ns <= max(
+            self.training_last_accepted_ns,
+            self.training_last_invalid_ns
+        ):
             self.get_logger().warn(
-                'RL accepted path rejected: stale or duplicate path'
+                'RL accepted path rejected: '
+                'stale, duplicate or invalidated path'
             )
             return
 
@@ -1252,9 +1292,27 @@ class MPCController(Node):
 
             else:
 
-                # The episode is running: update only with a validated path.
+                # Check whether the previous path was invalidated
+                was_replanning = (
+                    self.training_last_invalid_ns
+                    > self.training_last_accepted_ns
+                )
+
+                # Update the path without resetting the control input
+                # or optimizer warm start.
                 self.path = msg
+
                 self.training_last_accepted_ns = path_stamp_ns
+
+                self.training_last_invalid_ns = 0
+
+                if was_replanning:
+
+                    self.get_logger().info(
+                        f'RL Episode {self.training_episode_id}: '
+                        'REPLANNING RECOVERED - '
+                        'Continuous MPC tracking'
+                    )
 
                 self.get_logger().info(
                     f'RL Episode {self.training_episode_id}: '
@@ -1999,11 +2057,16 @@ class MPCController(Node):
 
                 return response
 
-            if self.path is None or len(self.path.poses) == 0:
+            if (
+                self.path is None
+                or len(self.path.poses) == 0
+                or self.training_last_invalid_ns
+                    > self.training_last_accepted_ns
+            ):
 
                 response.success = False
                 response.message = (
-                    'MPC RESUME rejected: no path'
+                    'MPC RESUME rejected: no valid accepted path'
                 )
 
                 return response
