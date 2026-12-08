@@ -157,6 +157,18 @@ class MPCController(Node):
             10
         )
 
+        self.tracking_path_pub = self.create_publisher(
+            Path,
+            '/mpc/tracking_path',
+            10
+        )
+
+        self.tracking_reference_pub = self.create_publisher(
+            Path,
+            '/mpc/tracking_reference',
+            10
+        )
+
         self.solver_time_pub = self.create_publisher(
             Float64,
             '/mpc/solver_time',
@@ -962,6 +974,34 @@ class MPCController(Node):
         self.path = msg
 
     # ================================================================
+    # Publish tracking path
+    # ================================================================
+
+    def publish_training_tracking_path(self):
+
+        # Publish the path actually committed by MPC.
+        if self.path is not None and len(self.path.poses) > 0:
+
+            self.tracking_path_pub.publish(
+                self.path
+            )
+
+            return
+
+        # Empty path indicates that MPC has no tracking path.
+        msg = Path()
+
+        msg.header.frame_id = 'map'
+
+        msg.header.stamp = (
+            self.get_clock().now().to_msg()
+        )
+
+        msg.poses = []
+
+        self.tracking_path_pub.publish(msg)
+
+    # ================================================================
     # RL Training - Accepted path callback
     # ================================================================
 
@@ -1045,6 +1085,8 @@ class MPCController(Node):
             # Original HOLD behavior
             # Clear old path
             self.path = None
+
+            self.publish_training_tracking_path()
 
             # Reset optimizer states
             self.u0[:] = 0.0
@@ -1174,6 +1216,8 @@ class MPCController(Node):
             self.path = msg
             self.training_last_accepted_ns = path_stamp_ns
 
+            self.publish_training_tracking_path()
+
             self.active_goal = np.array([
                 goal_x,
                 goal_y
@@ -1254,6 +1298,8 @@ class MPCController(Node):
                     self.path = msg
                     self.training_last_accepted_ns = path_stamp_ns
 
+                    self.publish_training_tracking_path()
+
                     # Reset optimizer states
                     self.u0[:] = 0.0
                     self.u_prev[:] = 0.0
@@ -1285,6 +1331,8 @@ class MPCController(Node):
                     self.path = msg
                     self.training_last_accepted_ns = path_stamp_ns
 
+                    self.publish_training_tracking_path()
+
                     self.get_logger().info(
                         'New accepted path available. '
                         'Manual HOLD remains active.'
@@ -1305,6 +1353,8 @@ class MPCController(Node):
                 self.training_last_accepted_ns = path_stamp_ns
 
                 self.training_last_invalid_ns = 0
+
+                self.publish_training_tracking_path()
 
                 if was_replanning:
 
@@ -2151,6 +2201,8 @@ class MPCController(Node):
 
         self.path = None
 
+        self.publish_training_tracking_path()
+
         self.active_goal = None
 
         self.commanded_goal = None
@@ -2311,10 +2363,16 @@ class MPCController(Node):
 
         msg = PoseStamped()
 
-        msg.header.stamp = (self.get_clock().now().to_msg())
+        msg.header.stamp = (
+            self.get_clock().now().to_msg()
+        )
 
-        if (self.path is not None and self.path.header.frame_id):
+        if (
+            self.path is not None
+            and self.path.header.frame_id
+        ):
             msg.header.frame_id = self.path.header.frame_id
+
         else:
             msg.header.frame_id = 'map'
 
@@ -2325,11 +2383,48 @@ class MPCController(Node):
         msg.pose.orientation.x = 0.0
         msg.pose.orientation.y = 0.0
 
-        msg.pose.orientation.z = math.sin(yaw_ref / 2.0)
+        msg.pose.orientation.z = math.sin(
+            yaw_ref / 2.0
+        )
 
-        msg.pose.orientation.w = math.cos(yaw_ref / 2.0)
+        msg.pose.orientation.w = math.cos(
+            yaw_ref / 2.0
+        )
 
+        # Original reference topic
         self.reference_pub.publish(msg)
+
+        # ========================================================
+        # RL Training - Reference associated with tracking path
+        # ========================================================
+
+        if (
+            self.training_episode_active
+            and self.training_episode_phase == 'RUNNING'
+            and not self.training_hold
+            and self.path is not None
+            and len(self.path.poses) >= 2
+        ):
+
+            tracking_reference = Path()
+
+            # Path identity:
+            # retain the original accepted path timestamp.
+            tracking_reference.header.frame_id = (
+                self.path.header.frame_id
+            )
+
+            tracking_reference.header.stamp = (
+                self.path.header.stamp
+            )
+
+            # The single PoseStamped contains the current reference
+            # and its actual sampling timestamp.
+            tracking_reference.poses = [msg]
+
+            self.tracking_reference_pub.publish(
+                tracking_reference
+            )
 
     # ================================================================
     # MPC timing measurement wrapper
