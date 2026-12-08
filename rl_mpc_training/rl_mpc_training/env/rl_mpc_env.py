@@ -1531,13 +1531,19 @@ class RLMPCEnv(gym.Env):
                 # terminal observation.
                 latest = bridge.get_observation_snapshot()
 
+                # Verify that MPC did not change its tracking path
+                # while the terminal observation was being built.
                 if (
-                    latest['accepted_path_count']
-                    != snapshot['accepted_path_count']
-                    or latest['accepted_path_invalidated']
+                    latest['tracking_path_count']
+                    != snapshot['tracking_path_count']
+                    or not latest['tracking_pair_valid']
+                    or latest['tracking_path_stamp_ns']
+                        != snapshot['tracking_path_stamp_ns']
+                    or latest['tracking_reference_path_stamp_ns']
+                        != snapshot['tracking_path_stamp_ns']
                 ):
                     raise ValueError(
-                        'Path changed during terminal observation'
+                        'Tracking path changed during terminal observation'
                     )
 
                 if (

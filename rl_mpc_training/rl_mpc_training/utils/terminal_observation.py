@@ -50,8 +50,9 @@ def build_terminal_observation_candidate(
     Build a candidate terminal observation.
 
     Requirements:
-      - Accepted path remains valid.
-      - MPC reference belongs to current path.
+      - MPC tracking path is available.
+      - Tracking reference belongs to the current tracking path.
+      - Accepted path invalidation is allowed during replanning.
       - Odometry and LiDAR are newer than last observation.
       - Sensor timestamps are within configured tolerances.
       - MPC parameters are within the declared action bounds.
@@ -78,26 +79,36 @@ def build_terminal_observation_candidate(
     # 1. Obtain sources
     # --------------------------------------------------
 
-    path = snapshot['accepted_path']
-    reference = snapshot['reference']
+    path = snapshot['tracking_path']
+
+    reference = snapshot['tracking_reference']
+
     odom = snapshot['odom']
     scan = snapshot['scan']
     params = snapshot['adaptive_params']
 
-    if snapshot['accepted_path_invalidated']:
-        raise ValueError('Terminal accepted path invalidated')
+    if not snapshot['tracking_pair_valid']:
+        raise ValueError(
+            'Terminal tracking path/reference mismatch'
+        )
 
     if any(
         value is None
         for value in (path, reference, odom, scan, params)
     ):
-        raise ValueError('Missing terminal observation source')
+        raise ValueError(
+            'Missing terminal observation source'
+        )
 
     if len(path.poses) < 2:
-        raise ValueError('Terminal accepted path too short')
+        raise ValueError(
+            'Terminal tracking path too short'
+        )
 
     if snapshot['adaptive_ack_seq'] <= 0:
-        raise ValueError('MPC parameter feedback unavailable')
+        raise ValueError(
+            'MPC parameter feedback unavailable'
+        )
 
     # --------------------------------------------------
     # 2. Coordinate frames
@@ -121,6 +132,21 @@ def build_terminal_observation_candidate(
     odom_ns = stamp_ns(odom.header.stamp)
     scan_ns = stamp_ns(scan.header.stamp)
     tf_ns = stamp_ns(transform.header.stamp)
+
+    # Verify that the reference was generated
+    # from the current MPC tracking path.
+    if (
+        path_ns != snapshot['tracking_path_stamp_ns']
+        or path_ns != snapshot[
+            'tracking_reference_path_stamp_ns'
+        ]
+        or reference_ns != snapshot[
+            'tracking_reference_sample_ns'
+        ]
+    ):
+        raise ValueError(
+            'Terminal tracking identity mismatch'
+        )
 
     if min(
         path_ns,
@@ -219,7 +245,7 @@ def build_terminal_observation_candidate(
     ]
 
     # --------------------------------------------------
-    # 7. Accepted path
+    # 7. MPC tracking path
     # --------------------------------------------------
 
     path_xy = np.array(
@@ -286,5 +312,11 @@ def build_terminal_observation_candidate(
             'terminal_tf_age_s': ages['tf'],
             'terminal_sensor_skew_s': sensor_skew_s,
             'terminal_path_stamp_ns': path_ns,
+            'terminal_accepted_path_invalidated': bool(
+                snapshot['accepted_path_invalidated']
+            ),
+
+            'terminal_tracking_reference_path_stamp_ns':
+                snapshot['tracking_reference_path_stamp_ns'],
         }
     }

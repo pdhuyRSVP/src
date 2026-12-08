@@ -95,12 +95,33 @@ def make_inputs():
         'accepted_path': path,
         'accepted_path_count': 1,
         'accepted_path_invalidated': False,
+
         'reference': reference,
+
+        'tracking_path': path,
+        'tracking_path_count': 1,
+
+        'tracking_path_stamp_ns':
+            80_000_000_000,
+
+        'tracking_reference': reference,
+        'tracking_reference_count': 1,
+
+        'tracking_reference_path_stamp_ns':
+            80_000_000_000,
+
+        'tracking_reference_sample_ns':
+            99_800_000_000,
+
+        'tracking_pair_valid': True,
+
         'odom': odom,
         'scan': scan,
+
         'adaptive_params': [
             1.0, 1.0, 1.0, 1.0, 0.5
         ],
+
         'adaptive_ack_seq': 1,
     }
 
@@ -173,16 +194,36 @@ def main():
     print('\n[2] Invalid terminal observations')
 
     snapshot, transform = make_inputs()
+
+    snapshot['accepted_path'] = None
+
     snapshot['accepted_path_invalidated'] = True
 
-    expect_rejection(
-        snapshot,
-        transform,
-        'Invalidated accepted path'
+    result = build(snapshot, transform)
+
+    assert result['observation'].shape == (30,)
+
+    assert result['metadata'][
+        'terminal_accepted_path_invalidated'
+    ]
+
+    assert result['metadata'][
+        'terminal_path_stamp_ns'
+    ] == 80_000_000_000
+
+    print(
+        '[PASS] Terminal observation during replanning'
     )
 
     snapshot, transform = make_inputs()
-    snapshot['reference'].header.stamp = make_stamp(
+
+    snapshot[
+        'tracking_reference'
+    ].header.stamp = make_stamp(
+        98_000_000_000
+    )
+
+    snapshot['tracking_reference_sample_ns'] = (
         98_000_000_000
     )
 
@@ -204,7 +245,7 @@ def main():
     )
 
     snapshot, transform = make_inputs()
-    snapshot['adaptive_params'][2] = 150.0
+    snapshot['adaptive_params'][2] = 201.0
 
     expect_rejection(
         snapshot,
@@ -219,6 +260,105 @@ def main():
         snapshot,
         transform,
         'Incorrect TF frame'
+    )
+
+    snapshot, transform = make_inputs()
+
+    snapshot['tracking_path'] = None
+
+    snapshot['tracking_pair_valid'] = False
+
+    expect_rejection(
+        snapshot,
+        transform,
+        'Missing terminal tracking path'
+    )
+
+    snapshot, transform = make_inputs()
+
+    snapshot[
+        'tracking_reference_path_stamp_ns'
+    ] = 81_000_000_000
+
+    expect_rejection(
+        snapshot,
+        transform,
+        'Mismatched terminal tracking identity'
+    )
+
+    snapshot, transform = make_inputs()
+
+    old_path_ns = 60_000_000_000
+
+    snapshot[
+        'tracking_path'
+    ].header.stamp = make_stamp(old_path_ns)
+
+    snapshot['tracking_path_stamp_ns'] = (
+        old_path_ns
+    )
+
+    snapshot[
+        'tracking_reference_path_stamp_ns'
+    ] = old_path_ns
+
+    expect_rejection(
+        snapshot,
+        transform,
+        'Previous episode tracking path'
+    )
+
+    snapshot, transform = make_inputs()
+
+    latched_reference_ns = 99_200_000_000
+
+    snapshot[
+        'tracking_reference'
+    ].header.stamp = make_stamp(
+        latched_reference_ns
+    )
+
+    snapshot['tracking_reference_sample_ns'] = (
+        latched_reference_ns
+    )
+
+    result = build(snapshot, transform)
+
+    assert result['observation'].shape == (30,)
+
+    assert (
+        0.5
+        < result['metadata'][
+            'terminal_reference_age_s'
+        ]
+        <= 1.0
+    )
+
+    print(
+        '[PASS] Latched reference after terminal HOLD'
+    )
+
+    snapshot, transform = make_inputs()
+
+    new_path = NS(
+        header=make_header(
+            99_900_000_000
+        ),
+        poses=snapshot['tracking_path'].poses
+    )
+
+    snapshot['accepted_path'] = new_path
+
+    snapshot['accepted_path_invalidated'] = False
+
+    result = build(snapshot, transform)
+
+    assert result['metadata'][
+        'terminal_path_stamp_ns'
+    ] == 80_000_000_000
+
+    print(
+        '[PASS] Use actual tracking path during path handover'
     )
 
     print(
