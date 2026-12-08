@@ -165,18 +165,6 @@ def main():
                 action
             )
 
-            (
-                observation,
-                reward,
-                terminated,
-                truncated,
-                info
-            ) = env.step(action)
-
-            expected_params = map_action_to_mpc(
-                action
-            )
-
             before_step = env.bridge.get_observation_snapshot()
 
             (

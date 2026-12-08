@@ -7556,9 +7556,10 @@
     </gui>
 
     <!-- ====================Vật cản======================= -->
+
     <!-- Vật cản tĩnh 1 -->
     <model name="obstacle_static_1">
-      <pose>8 0 0.35 0 0 0</pose>
+      <pose>21 -0.3 0.35 0 0 0</pose>
       <static>true</static>
       <link name="link">
         <collision name="collision">
@@ -7575,8 +7576,8 @@
             </box>
           </geometry>
           <material>
-            <ambient>1 0 0 1</ambient>
-            <diffuse>1 0 0 1</diffuse>
+            <ambient>1 1 0 1</ambient>
+            <diffuse>1 1 0 1</diffuse>
           </material>
         </visual>
       </link>
@@ -7584,7 +7585,7 @@
 
     <!-- Vật cản tĩnh 2 -->
     <model name="obstacle_static_2">
-      <pose>21 -0.3 0.35 0 0 0</pose>
+      <pose>40 0 0.35 0 0 0</pose>
       <static>true</static>
       <link name="link">
         <collision name="collision">
@@ -7610,7 +7611,7 @@
 
     <!-- Vật cản tĩnh 3 -->
     <model name="obstacle_static_3">
-      <pose>40 0 0.35 0 0 0</pose>
+      <pose>20 16 0.35 0 0 0</pose>
       <static>true</static>
       <link name="link">
         <collision name="collision">
@@ -7636,32 +7637,6 @@
 
     <!-- Vật cản tĩnh 4 -->
     <model name="obstacle_static_4">
-      <pose>20 16 0.35 0 0 0</pose>
-      <static>true</static>
-      <link name="link">
-        <collision name="collision">
-          <geometry>
-            <box>
-              <size>0.3 0.2 0.7</size>
-            </box>
-          </geometry>
-        </collision>
-        <visual name="visual">
-          <geometry>
-            <box>
-              <size>0.3 0.2 0.7</size>
-            </box>
-          </geometry>
-          <material>
-            <ambient>1 1 0 1</ambient>
-            <diffuse>1 1 0 1</diffuse>
-          </material>
-        </visual>
-      </link>
-    </model>
-
-    <!-- Vật cản tĩnh 5 -->
-    <model name="obstacle_static_5">
       <pose>41.2 15.8 0.35 0 0 0</pose>
       <static>true</static>
       <link name="link">
