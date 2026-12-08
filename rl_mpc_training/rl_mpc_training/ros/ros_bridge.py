@@ -96,6 +96,20 @@ class RosBridge(Node):
 
         self.accepted_path_invalidated = False
 
+        self.tracking_path = None
+
+        self.tracking_path_count = 0
+
+        self.tracking_path_stamp_ns = 0
+
+        self.tracking_reference = None
+
+        self.tracking_reference_count = 0
+
+        self.tracking_reference_path_stamp_ns = 0
+
+        self.tracking_reference_sample_ns = 0
+
         self.odom = None
 
         self.odom_count = 0
@@ -139,6 +153,20 @@ class RosBridge(Node):
             Path,
             '/rl_mpc/accepted_plan',
             self.accepted_path_callback,
+            10
+        )
+
+        self.tracking_path_sub = self.create_subscription(
+            Path,
+            '/mpc/tracking_path',
+            self.tracking_path_callback,
+            10
+        )
+
+        self.tracking_reference_sub = self.create_subscription(
+            Path,
+            '/mpc/tracking_reference',
+            self.tracking_reference_callback,
             10
         )
 
@@ -318,6 +346,160 @@ class RosBridge(Node):
                 self.accepted_path = msg
                 self.accepted_path_invalidated = False
 
+    @staticmethod
+    def _tracking_stamp_ns(stamp):
+
+        return (
+            int(stamp.sec) * 1_000_000_000
+            + int(stamp.nanosec)
+        )
+
+    def tracking_path_callback(self, msg):
+
+        stamp_ns = self._tracking_stamp_ns(
+            msg.header.stamp
+        )
+
+        # Validate timestamp and coordinate frame
+        if (
+            stamp_ns <= 0
+            or msg.header.frame_id != self.global_frame
+        ):
+            return
+
+        if len(msg.poses) == 1:
+            return
+
+        with self._observation_lock:
+
+            # Reject older path messages
+            if stamp_ns < self.tracking_path_stamp_ns:
+                return
+
+            # Reject duplicate nonempty paths
+            if (
+                len(msg.poses) > 0
+                and stamp_ns == self.tracking_path_stamp_ns
+            ):
+                return
+
+            self.tracking_path_count += 1
+
+            self.tracking_path_stamp_ns = stamp_ns
+
+            # ------------------------------------------------
+            # MPC cleared its tracking path
+            # ------------------------------------------------
+
+            if len(msg.poses) == 0:
+
+                self.tracking_path = None
+
+                if (
+                    self.tracking_reference_path_stamp_ns
+                    <= stamp_ns
+                ):
+
+                    self.tracking_reference = None
+
+                    self.tracking_reference_path_stamp_ns = 0
+
+                    self.tracking_reference_sample_ns = 0
+
+                return
+
+            # ------------------------------------------------
+            # MPC committed a tracking path
+            # ------------------------------------------------
+
+            self.tracking_path = msg
+
+            # Discard references associated with an older path.
+            # Preserve a newer reference if it arrived before
+            # its corresponding tracking path.
+            if (
+                self.tracking_reference_path_stamp_ns
+                < stamp_ns
+            ):
+
+                self.tracking_reference = None
+
+                self.tracking_reference_path_stamp_ns = 0
+
+                self.tracking_reference_sample_ns = 0
+
+    def tracking_reference_callback(self, msg):
+
+        # A tracking reference contains exactly one PoseStamped.
+        if len(msg.poses) != 1:
+            return
+
+        if msg.header.frame_id != self.global_frame:
+            return
+
+        path_stamp_ns = self._tracking_stamp_ns(
+            msg.header.stamp
+        )
+
+        reference = msg.poses[0]
+
+        sample_ns = self._tracking_stamp_ns(
+            reference.header.stamp
+        )
+
+        # Validate reference frame and timestamps
+        if (
+            reference.header.frame_id != self.global_frame
+            or path_stamp_ns <= 0
+            or sample_ns <= 0
+            or sample_ns < path_stamp_ns
+        ):
+            return
+
+        with self._observation_lock:
+
+            # Reject references associated with an older
+            # tracking path.
+            if (
+                path_stamp_ns
+                < self.tracking_path_stamp_ns
+            ):
+                return
+
+            # Reject references for a path that MPC cleared.
+            if (
+                self.tracking_path is None
+                and path_stamp_ns
+                    == self.tracking_path_stamp_ns
+            ):
+                return
+
+            # Reject references older than the cached reference.
+            if (
+                path_stamp_ns
+                < self.tracking_reference_path_stamp_ns
+            ):
+                return
+
+            if (
+                path_stamp_ns
+                    == self.tracking_reference_path_stamp_ns
+                and sample_ns
+                    <= self.tracking_reference_sample_ns
+            ):
+                return
+
+            # Store the reference and its path identity
+            self.tracking_reference = reference
+
+            self.tracking_reference_path_stamp_ns = (
+                path_stamp_ns
+            )
+
+            self.tracking_reference_sample_ns = sample_ns
+
+            self.tracking_reference_count += 1
+
     def odom_callback(self, msg):
 
         with self._observation_lock:
@@ -351,6 +533,17 @@ class RosBridge(Node):
 
         with self._observation_lock:
 
+            # Check whether the tracking reference belongs
+            # to the current MPC tracking path.
+            tracking_pair_valid = (
+                self.tracking_path is not None
+                and self.tracking_reference is not None
+                and len(self.tracking_path.poses) >= 2
+                and self.tracking_path_stamp_ns > 0
+                and self.tracking_reference_path_stamp_ns
+                    == self.tracking_path_stamp_ns
+            )
+
             snapshot = {
 
                 'odom': self.odom,
@@ -359,14 +552,46 @@ class RosBridge(Node):
                 'scan': self.scan,
                 'scan_count': self.scan_count,
 
+                # Original MPC reference
                 'reference': self.reference,
                 'reference_count': self.reference_count,
 
+                # Accepted path from Goal Manager
                 'accepted_path': self.accepted_path,
-                'accepted_path_count': self.accepted_path_count,
+
+                'accepted_path_count':
+                    self.accepted_path_count,
 
                 'accepted_path_invalidated':
                     self.accepted_path_invalidated,
+
+                # Actual tracking path from MPC
+                'tracking_path': self.tracking_path,
+
+                'tracking_path_count':
+                    self.tracking_path_count,
+
+                'tracking_path_stamp_ns':
+                    self.tracking_path_stamp_ns,
+
+                # Reference synchronized with tracking path
+                'tracking_reference': (
+                    self.tracking_reference
+                    if tracking_pair_valid
+                    else None
+                ),
+
+                'tracking_reference_count':
+                    self.tracking_reference_count,
+
+                'tracking_reference_path_stamp_ns':
+                    self.tracking_reference_path_stamp_ns,
+
+                'tracking_reference_sample_ns':
+                    self.tracking_reference_sample_ns,
+
+                'tracking_pair_valid':
+                    tracking_pair_valid,
             }
 
         # ----------------------------------------------------
