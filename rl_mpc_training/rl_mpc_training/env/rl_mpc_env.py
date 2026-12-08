@@ -337,6 +337,87 @@ class RLMPCEnv(gym.Env):
             f'Timeout waiting for {expected_phase}'
         )
 
+    @staticmethod
+    def _tracking_ready(
+        snapshot,
+        episode_start_ns,
+        now_ns,
+        require_accepted=False
+    ):
+
+        path = snapshot['tracking_path']
+
+        reference = snapshot['tracking_reference']
+
+        if (
+            not snapshot['tracking_pair_valid']
+            or path is None
+            or reference is None
+            or len(path.poses) < 2
+        ):
+            return False
+
+        path_stamp_ns = int(
+            snapshot['tracking_path_stamp_ns']
+        )
+
+        reference_path_stamp_ns = int(
+            snapshot['tracking_reference_path_stamp_ns']
+        )
+
+        reference_sample_ns = int(
+            snapshot['tracking_reference_sample_ns']
+        )
+
+        # Tracking path must belong to the current episode.
+        if (
+            path_stamp_ns <= 0
+            or path_stamp_ns < episode_start_ns
+        ):
+            return False
+
+        # Reference must belong to the current tracking path.
+        if reference_path_stamp_ns != path_stamp_ns:
+            return False
+
+        if reference_sample_ns < path_stamp_ns:
+            return False
+
+        # Require a fresh MPC reference.
+        reference_age_s = (
+            now_ns - reference_sample_ns
+        ) / 1e9
+
+        if (
+            reference_age_s < -0.1
+            or reference_age_s > 0.5
+        ):
+            return False
+
+        # During reset, require a valid accepted path
+        # matching the path actually committed by MPC.
+        if require_accepted:
+
+            accepted = snapshot['accepted_path']
+
+            if (
+                accepted is None
+                or snapshot['accepted_path_invalidated']
+                or len(accepted.poses) < 2
+            ):
+                return False
+
+            accepted_stamp_ns = (
+                int(accepted.header.stamp.sec)
+                * 1_000_000_000
+                + int(accepted.header.stamp.nanosec)
+            )
+
+            if accepted_stamp_ns != path_stamp_ns:
+                return False
+
+        return True
+
     # ================================================
     # Get synchronized initial observation
     # ================================================
@@ -382,8 +463,10 @@ class RLMPCEnv(gym.Env):
 
             snapshot = self.bridge.get_observation_snapshot()
 
-            path = snapshot['accepted_path']
-            reference = snapshot['reference']
+            path = snapshot['tracking_path']
+
+            reference = snapshot['tracking_reference']
+
             odom = snapshot['odom']
             scan = snapshot['scan']
             params = snapshot['adaptive_params']
@@ -404,15 +487,19 @@ class RLMPCEnv(gym.Env):
                 time.sleep(0.05)
                 continue
 
-            if snapshot['accepted_path_invalidated']:
+            if not self._tracking_ready(
+                snapshot=snapshot,
+                episode_start_ns=episode_start_ns,
+                now_ns=(
+                    self.bridge.get_clock().now().nanoseconds
+                ),
+                require_accepted=require_new_path
+            ):
 
-                last_reason = 'Accepted path invalidated'
-                time.sleep(0.05)
-                continue
+                last_reason = (
+                    'Tracking path/reference not ready'
+                )
 
-            if len(path.poses) < 2:
-
-                last_reason = 'Accepted path too short'
                 time.sleep(0.05)
                 continue
 
@@ -420,20 +507,30 @@ class RLMPCEnv(gym.Env):
             # 3. Require messages newer than baselines
             # --------------------------------------------
 
+            # Keep the original counters for diagnostics.
             counters = (
                 'accepted_path_count',
                 'reference_count',
+                'tracking_path_count',
+                'tracking_reference_count',
                 'odom_count',
                 'scan_count'
             )
 
-            # During reset, require a newly accepted path.
-            # During a running episode, an unchanged path is valid.
+            # Reset requires a newly accepted and committed path.
+            # During an active episode, the tracking path may
+            # remain unchanged while references continue updating.
             required_counters = (
-                counters
+                (
+                    'accepted_path_count',
+                    'tracking_path_count',
+                    'tracking_reference_count',
+                    'odom_count',
+                    'scan_count'
+                )
                 if require_new_path
                 else (
-                    'reference_count',
+                    'tracking_reference_count',
                     'odom_count',
                     'scan_count'
                 )
@@ -524,7 +621,7 @@ class RLMPCEnv(gym.Env):
                 time.sleep(0.05)
                 continue
 
-            # MPC reference must not predate accepted path.
+            # MPC reference must not predate tracking path.
             if reference_ns < path_ns:
 
                 last_reason = 'MPC reference older than path'
@@ -692,13 +789,40 @@ class RLMPCEnv(gym.Env):
 
             latest = self.bridge.get_observation_snapshot()
 
+            # Reject the observation if MPC changed its tracking
+            # path while geometric features were being computed.
             if (
-                latest['accepted_path_count']
-                != snapshot['accepted_path_count']
-                or latest['accepted_path_invalidated']
+                latest['tracking_path_count']
+                != snapshot['tracking_path_count']
+                or not self._tracking_ready(
+                    snapshot=latest,
+                    episode_start_ns=episode_start_ns,
+                    now_ns=(
+                        self.bridge.get_clock().now().nanoseconds
+                    ),
+                    require_accepted=require_new_path
+                )
             ):
 
-                last_reason = 'Path changed during observation'
+                last_reason = (
+                    'Tracking path changed during observation'
+                )
+
+                time.sleep(0.05)
+                continue
+
+            # During reset, also ensure that the accepted path
+            # did not change while constructing the observation.
+            if (
+                require_new_path
+                and latest['accepted_path_count']
+                    != snapshot['accepted_path_count']
+            ):
+
+                last_reason = (
+                    'Accepted path changed during initial observation'
+                )
+
                 time.sleep(0.05)
                 continue
 
@@ -710,10 +834,9 @@ class RLMPCEnv(gym.Env):
                 'sensor_skew_s': skew_sec,
                 'tf_age_s': tf_age_sec,
                 'path_stamp_ns': path_ns,
-                'observation_counts': {
-                    key: snapshot[key]
-                    for key in counters
-                }
+                'accepted_path_invalidated': bool(snapshot['accepted_path_invalidated']),
+                'tracking_reference_path_stamp_ns': (snapshot['tracking_reference_path_stamp_ns']),
+                'observation_counts': {key: snapshot[key] for key in counters}
             }
 
             return observation, raw_observation, metadata
@@ -1681,20 +1804,20 @@ class RLMPCEnv(gym.Env):
                     bridge.get_observation_snapshot()
                 )
 
-                path = snapshot['accepted_path']
-
-                path_valid = (
-                    path is not None
-                    and not snapshot[
-                        'accepted_path_invalidated'
-                    ]
-                    and len(path.poses) >= 2
+                tracking_ready = self._tracking_ready(
+                    snapshot=snapshot,
+                    episode_start_ns=self._episode_path_stamp_ns,
+                    now_ns=(
+                        bridge.get_clock().now().nanoseconds
+                    ),
+                    require_accepted=False
                 )
 
-                if path_valid:
+                if tracking_ready:
                     break
 
-                # Replanning: do not send a new action.
+                # Wait only when MPC has no usable tracking path
+                # or its tracking reference is unavailable or stale.
                 time.sleep(0.05)
 
             else:
@@ -1813,14 +1936,11 @@ class RLMPCEnv(gym.Env):
                     bridge.get_observation_snapshot()
                 )
 
-                path = snapshot['accepted_path']
-
-                path_valid = (
-                    path is not None
-                    and not snapshot[
-                        'accepted_path_invalidated'
-                    ]
-                    and len(path.poses) >= 2
+                tracking_ready = self._tracking_ready(
+                    snapshot=snapshot,
+                    episode_start_ns=self._episode_path_stamp_ns,
+                    now_ns=now_ns,
+                    require_accepted=False
                 )
 
                 solver_updated = (
@@ -1830,7 +1950,7 @@ class RLMPCEnv(gym.Env):
 
                 if (
                     now_ns >= target_ns
-                    and path_valid
+                    and tracking_ready
                     and solver_updated
                 ):
                     break
@@ -2001,6 +2121,12 @@ class RLMPCEnv(gym.Env):
 
                     'path_stamp_ns':
                         metadata['path_stamp_ns'],
+
+                    'accepted_path_invalidated':
+                        metadata['accepted_path_invalidated'],
+
+                    'tracking_reference_path_stamp_ns':
+                        metadata['tracking_reference_path_stamp_ns'],
 
                     'observation_counts':
                         metadata['observation_counts'],
