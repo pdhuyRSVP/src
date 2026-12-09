@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Step 4.3e.3: reusable SAC-MPC training loop (Gymnasium-like API).
+"""Reusable SAC-MPC training loop (Gymnasium-like API).
 
 The SAC action is a normalized COMMAND u. The adapter sends T(obs,u) to
 MPC; replay stores u only when Replay Policy accepts the transition.
@@ -17,6 +17,9 @@ from rl_mpc_training.utils.sac_training_action_adapter import (
     previous_action_from_observation,
 )
 from rl_mpc_training.utils.sac_transition import build_sac_transition
+from rl_mpc_training.training.episode_statistics import (
+    EpisodeStatistics
+)
 
 
 @dataclass(frozen=True)
@@ -319,6 +322,10 @@ class SACTrainingLoop:
             episode_skipped = 0
             episode_updates = 0
 
+            episode_statistics = EpisodeStatistics(
+                reset_info=reset_info
+            )
+
             # ==========================================
             # Episode step loop
             # ==========================================
@@ -462,6 +469,11 @@ class SACTrainingLoop:
 
                 episode_return += float(reward)
 
+                episode_statistics.update(
+                    reward=reward,
+                    info=info
+                )
+
                 # --------------------------------------
                 # Replay Buffer
                 # --------------------------------------
@@ -545,6 +557,14 @@ class SACTrainingLoop:
                         'buffer_size': len(self.buffer),
                         'alpha': self.agent.alpha
                     }
+
+                    # Add reward and MPC statistics.
+                    summary.update(
+                        episode_statistics.summary(
+                            expected_steps=step_index,
+                            expected_return=episode_return
+                        )
+                    )
 
                     self.episodes_log.append(
                         summary

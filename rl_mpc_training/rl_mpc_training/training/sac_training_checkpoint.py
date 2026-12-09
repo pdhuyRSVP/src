@@ -15,6 +15,10 @@ from pathlib import Path
 import numpy as np
 import torch
 
+from rl_mpc_training.training.episode_statistics import (
+    REWARD_STAT_COLUMNS,
+    MPC_STAT_COLUMNS
+)
 
 VERSION = 2
 
@@ -735,6 +739,16 @@ def export_training_csv(
             'updates.csv',
             UPDATE_COLUMNS,
             trainer.updates_log
+        ),
+        (
+            'reward_components.csv',
+            ('episode_index', *REWARD_STAT_COLUMNS),
+            trainer.episodes_log
+        ),
+        (
+            'mpc_statistics.csv',
+            ('episode_index', *MPC_STAT_COLUMNS),
+            trainer.episodes_log
         ),
     )
 
