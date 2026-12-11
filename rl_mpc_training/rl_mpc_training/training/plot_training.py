@@ -35,6 +35,67 @@ FILES = {
 OUTPUTS = dict(performance='episode_performance.png', learning='update_diagnostics.png',
                reward='reward_components.png', adaptive='mpc_statistics.png')
 
+# Names follow the existing subplot order (row-major).
+SUBPLOT_NAMES = {
+    'performance': ('episode_return', 'reward_per_step', 'terminal_rates',
+                    'episode_length', 'episode_alpha', 'replay_skip_rate'),
+    'learning': ('critic_loss', 'actor_loss', 'alpha_loss', 'critic_estimates',
+                 'policy_entropy', 'bootstrap_fraction'),
+    'reward': tuple(f'reward_{key}' for key in REWARDS),
+    'adaptive': (*PARAMS, 'tracking_rmse', 'mission_time',
+                 'min_lidar_hit', 'final_goal_distance'),
+}
+PLOT_NAMES = tuple(name for names in SUBPLOT_NAMES.values() for name in names)
+
+
+def save_individual_subplots(fig, axes, key, out, names, image_format, dpi):
+    """Export each existing subplot, including its labels and twin axes.
+
+    Hide other axes and the shared title only during export. This preserves
+    the original artists, colors, data, legends, and GUI layout.
+    """
+    from matplotlib.transforms import Bbox
+
+    out.mkdir(parents=True, exist_ok=True)
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    primary = list(axes.flat)
+    subplots = SUBPLOT_NAMES[key]
+    if len(primary) != len(subplots):
+        raise RuntimeError(f'{key}: subplot count mismatch')
+    all_axes = list(fig.axes)
+    original_visibility = {ax: ax.get_visible() for ax in all_axes}
+    # Figure-level text contains the shared dashboard heading.
+    text_visibility = {t: t.get_visible() for t in fig.texts}
+    for ax, name in zip(primary, subplots):
+        if name not in names:
+            continue
+        related = [ax]
+        if key == 'adaptive' and name == 'tracking_rmse':
+            related += [other for other in all_axes
+                        if other.get_gid() == 'heading_twin']
+        try:
+            for other in all_axes:
+                other.set_visible(other in related)
+            for t in text_visibility:
+                t.set_visible(False)
+            boxes = [other.get_tightbbox(renderer) for other in related]
+            boxes = [box for box in boxes if box is not None]
+            if not boxes:
+                raise RuntimeError(f'{name}: no exportable axes')
+            # get_tightbbox uses display pixels; savefig expects inches.
+            bbox = Bbox.union(boxes).transformed(fig.dpi_scale_trans.inverted())
+            bbox = bbox.padded(0.10)
+            fig.savefig(out / f'{name}.{image_format}', dpi=dpi,
+                        bbox_inches=bbox, facecolor='white')
+        finally:
+            for other, visible in original_visibility.items():
+                other.set_visible(visible)
+            for t, visible in text_visibility.items():
+                t.set_visible(visible)
+    fig.canvas.draw_idle()
+
+
 
 def stamps(folder):
     result = []
@@ -280,6 +341,12 @@ def main():
     p.add_argument('--figures',nargs='+',choices=['all',*FILES],default=['all'])
     p.add_argument('--watch',type=float,default=0,metavar='SECONDS')
     p.add_argument('--save-dir',type=Path)
+    p.add_argument('--save-mode', choices=('individual', 'grouped', 'both'),
+                   default='individual', help='Export separate subplots, dashboards, or both')
+    p.add_argument('--save-plots', nargs='+', choices=['all', *PLOT_NAMES],
+                   default=['all'], help='Select individual subplot names')
+    p.add_argument('--save-format', choices=('png', 'svg'), default='png')
+    p.add_argument('--dpi', type=int, default=300, help='Raster export resolution')
     p.add_argument('--no-show',action='store_true')
     args=p.parse_args()
     if args.window<1 or args.update_window<1 or not np.isfinite(args.watch) or args.watch<0:
@@ -291,6 +358,15 @@ def main():
     if args.no_show:
         plt.switch_backend('Agg')
     selected=list(FILES) if 'all' in args.figures else list(dict.fromkeys(args.figures))
+    if args.dpi < 1:
+        p.error('--dpi must be positive')
+    available_names = {name for key in selected for name in SUBPLOT_NAMES[key]}
+    save_names = available_names if 'all' in args.save_plots else set(args.save_plots)
+    if 'all' not in args.save_plots:
+        if args.save_dir is None or args.save_mode == 'grouped':
+            p.error('--save-plots requires --save-dir and individual or both mode')
+        if not save_names <= available_names:
+            p.error('Selected plots are outside --figures: ' + ', '.join(sorted(save_names - available_names)))
     folder=args.run_dir.expanduser()/'logs'
     figures={}
     closed=set()
@@ -342,7 +418,13 @@ def main():
                         if args.save_dir:
                             out=args.save_dir.expanduser()
                             out.mkdir(parents=True,exist_ok=True)
-                            fig.savefig(out/OUTPUTS[key],dpi=160)
+                            if args.save_mode in ('grouped', 'both'):
+                                filename = Path(OUTPUTS[key]).with_suffix('.' + args.save_format)
+                                fig.savefig(out / filename, dpi=args.dpi)
+                            if args.save_mode in ('individual', 'both'):
+                                save_individual_subplots(
+                                    fig, axes, key, out / 'individual',
+                                    save_names, args.save_format, args.dpi)
                     last_stamp=snapshot
             except (OSError,ValueError,RuntimeError) as exc:
                 if not args.watch:
