@@ -102,7 +102,7 @@ def rolling(y, window):
     return y.rolling(window, min_periods=window).mean()
 
 
-def trend(ax, x, y, window, label, raw=True, color=None):
+def trend(ax, x, y, window, label, raw=True, color='black'):
     y = pd.Series(y, index=y.index, dtype=float)
     if not y.notna().any():
         return
@@ -130,29 +130,29 @@ def empty_note(ax, text='No valid data'):
 def performance(ep, axes, w):
     x = ep.episode_index + 1
     a = axes.flat
-    a[0].plot(x, ep['return'], alpha=.25, linewidth=.7, label='Raw')
-    for window in (w, 2*w):
+    a[0].plot(x, ep['return'], color='black', alpha=.25, linewidth=.7, label='Raw')
+    for window, color in zip((w, 2*w), ('black', 'red')):
         if len(ep) >= window:
-            a[0].plot(x, rolling(ep['return'], window), label=f'MA{window}')
+            a[0].plot(x, rolling(ep['return'], window), color=color, label=f'MA{window}')
     finish(a[0], 'Episode return (undiscounted)', 'Return')
     terminal = ep.phase.map({k: v[1] for k, v in PHASES.items()})
-    trend(a[1], x, ep['return']/ep.steps, w, 'Total / step')
-    trend(a[1], x, (ep['return']-terminal)/ep.steps, w, 'Dense / step')
+    trend(a[1], x, ep['return']/ep.steps, w, 'Total / step', color='black')
+    trend(a[1], x, (ep['return']-terminal)/ep.steps, w, 'Dense / step', color='red')
     finish(a[1], 'Reward per step', 'Reward / step')
-    for phase, (label, _) in PHASES.items():
+    for (phase, (label, _)), color in zip(PHASES.items(), ('black', 'green', 'blue', 'red')):
         flags = 100 * ep.phase.eq(phase).astype(float)
-        a[2].plot(x, rolling(flags, w) if len(ep)>=w else flags.expanding().mean(), label=label)
+        a[2].plot(x, rolling(flags, w) if len(ep)>=w else flags.expanding().mean(), color=color, label=label)
     a[2].set_ylim(-2, 102)
     finish(a[2], f'Terminal rates ({"MA"+str(w) if len(ep)>=w else "cumulative"})', '%')
     ok = ep.phase.eq('EPISODE_SUCCESS')
-    a[3].scatter(x[ok], ep.loc[ok, 'steps'], s=7, alpha=.4, label='Success')
-    a[3].scatter(x[~ok], ep.loc[~ok, 'steps'], s=7, alpha=.2, label='Other')
+    a[3].scatter(x[ok], ep.loc[ok, 'steps'], s=7, color='black', alpha=.4, label='Success')
+    a[3].scatter(x[~ok], ep.loc[~ok, 'steps'], s=7, color='red', alpha=.2, label='Other')
     if len(ep)>=w:
         num = ep.steps.where(ok, 0).rolling(w, min_periods=w).sum()
         den = ok.astype(int).rolling(w, min_periods=w).sum().replace(0, np.nan)
-        a[3].plot(x, num/den, label=f'Success mean (last {w} ep)')
+        a[3].plot(x, num/den, color='black', label=f'Success mean (last {w} ep)')
     finish(a[3], 'Episode length by outcome', 'Steps')
-    a[4].plot(x, ep.alpha, label='Alpha')
+    a[4].plot(x, ep.alpha, color='black', label='Alpha')
     finish(a[4], 'Entropy coefficient at episode end', 'Alpha')
     trend(a[5], x, 100*ep.skipped/ep.steps, w, 'Skipped transitions')
     finish(a[5], 'Replay transition skip rate', '%')
@@ -171,11 +171,13 @@ def learning(up, axes, uw, target_entropy):
         finish(ax, title, 'Loss', 'Environment step')
     if (up.critic_loss > 0).all():
         a[0].set_yscale('log')
-    for key, label in [('q1_mean','Q1 mean'), ('q2_mean','Q2 mean'), ('target_q_mean','Target Q mean')]:
-        trend(a[3], t, up[key], uw, label, raw=False)
+    for (key, label), color in zip(
+            [('q1_mean','Q1 mean'), ('q2_mean','Q2 mean'), ('target_q_mean','Target Q mean')],
+            ('black', 'blue', 'red')):
+        trend(a[3], t, up[key], uw, label, raw=False, color=color)
     finish(a[3], 'Critic estimates vs Bellman target', 'Q', 'Environment step')
     trend(a[4], t, up.policy_entropy_estimate, uw, 'Entropy')
-    a[4].axhline(target_entropy, linestyle='--', label=f'Target {target_entropy:g}')
+    a[4].axhline(target_entropy, color='red', linestyle='--', label=f'Target {target_entropy:g}')
     finish(a[4], 'Policy differential entropy', 'Entropy (nats)', 'Environment step')
     trend(a[5], t, 100*up.bootstrap_fraction, uw, 'Bootstrap fraction')
     finish(a[5], 'Replay minibatch bootstrap fraction', '%', 'Environment step')
@@ -211,9 +213,9 @@ def adaptive_plot(ep, mpc, axes, w, v_ref_default):
                 lo = lo.clip(lower=1.0)
                 ax.set_yscale('log')
             ax.fill_between(x.to_numpy(dtype=float), lo.to_numpy(dtype=float),
-                            hi.to_numpy(dtype=float), alpha=.13, label='Mean +/- std (R lower >= 1)' if key.startswith('alpha_R') else 'Mean +/- std')
+                            hi.to_numpy(dtype=float), color='black', alpha=.13, label='Mean +/- std (R lower >= 1)' if key.startswith('alpha_R') else 'Mean +/- std')
             trend(ax, x, y, w, 'Episode mean')
-            ax.axhline(default, linestyle='--', linewidth=1, label='Fixed MPC')
+            ax.axhline(default, color='red', linestyle='--', linewidth=1, label='Fixed MPC')
         else:
             empty_note(ax)
         finish(ax, title, 'm/s' if key=='v_ref' else 'Multiplier')
@@ -221,10 +223,11 @@ def adaptive_plot(ep, mpc, axes, w, v_ref_default):
     ax = a[5]
     twin = ax.twinx()
     twin.set_gid('heading_twin')
-    trend(ax, x, mpc.path_rmse_m, w, 'Path', color='C0')
-    trend(twin, x, mpc.heading_rmse_rad, w, 'Heading', color='C1')
+    trend(ax, x, mpc.path_rmse_m, w, 'Path', color='black')
+    trend(twin, x, mpc.heading_rmse_rad, w, 'Heading', color='red')
     ax.set(title='Tracking RMSE', xlabel='Episode', ylabel='Path (m)')
-    twin.set_ylabel('Heading (rad)')
+    twin.set_ylabel('Heading (rad)', color='red')
+    twin.tick_params(axis='y', labelcolor='red')
     ax.grid(True, alpha=.25)
     h1,l1 = ax.get_legend_handles_labels()
     h2,l2 = twin.get_legend_handles_labels()
@@ -239,11 +242,11 @@ def adaptive_plot(ep, mpc, axes, w, v_ref_default):
         y = mpc[col]
         if col == 'mission_time_s':
             y = y.where(ok)
-            ax.scatter(x[y.notna()], y.dropna(), s=8, alpha=.35, label='Success')
+            ax.scatter(x[y.notna()], y.dropna(), s=8, color='black', alpha=.35, label='Success')
             count = y.notna().astype(int).rolling(w,min_periods=w).sum().replace(0,np.nan)
             avg = y.fillna(0).rolling(w,min_periods=w).sum()/count
             if avg.notna().any():
-                ax.plot(x,avg,label=f'Success mean (last {w} ep)')
+                ax.plot(x,avg,color='black',label=f'Success mean (last {w} ep)')
         else:
             trend(ax, x, y, w, title)
         if not y.notna().any():
