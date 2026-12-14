@@ -470,13 +470,13 @@ def main():
 
     # Verify actual R weights at upper bounds
     np.testing.assert_allclose(
-        0.1 * upper_params[2:4],
-        [20.0, 20.0],
+        1.0 * upper_params[2:4],
+        [10.0, 10.0],
         rtol=0.0,
         atol=1e-6
     )
 
-    print('[PASS] Maximum R weights: [20.0, 20.0]')
+    print('[PASS] Maximum R weights: [10.0, 10.0]')
 
     # ----------------------------------------------
     # Reach full lower bounds
@@ -517,13 +517,13 @@ def main():
 
     # Verify actual R weights at lower bounds
     np.testing.assert_allclose(
-        0.1 * lower_params[2:4],
-        [0.1, 0.1],
+        1.0 * lower_params[2:4],
+        [1.0, 1.0],
         rtol=0.0,
         atol=1e-6
     )
 
-    print('[PASS] Minimum R weights: [0.1, 0.1]')
+    print('[PASS] Minimum R weights: [1.0, 1.0]')
 
     print('[PASS] All rate limits respected')
 
