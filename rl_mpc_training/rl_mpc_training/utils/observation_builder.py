@@ -157,17 +157,10 @@ def build_observation(geometry, lidar, motion, lidar_max_m=12.0):
     normalized[24] = np.clip(raw[24] / 1.0, -1.0, 1.0)
 
     # MPC multipliers: indices 25..28
-    # Linear normalization: alpha_Qxy, alpha_Qyaw
-    normalized[25:27] = np.clip(
-        (raw[25:27] - ALPHA_MIN[0:2])
-        / (ALPHA_MAX[0:2] - ALPHA_MIN[0:2]),
-        0.0,
-        1.0
-    )
-    # Logarithmic normalization: alpha_Rv, alpha_Rw
-    normalized[27:29] = np.clip(
-        np.log(raw[27:29] / ALPHA_MIN[2:4])
-        / np.log(ALPHA_MAX[2:4] / ALPHA_MIN[2:4]),
+    # Linear normalization for Q and R multipliers
+    normalized[25:29] = np.clip(
+        (raw[25:29] - ALPHA_MIN)
+        / (ALPHA_MAX - ALPHA_MIN),
         0.0,
         1.0
     )

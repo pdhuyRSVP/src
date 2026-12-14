@@ -97,8 +97,8 @@ def test_synthetic():
     max_params = [
         10.0,
         20.0,
-        200.0,
-        200.0,
+        10.0,
+        10.0,
         1.0
     ]
 
@@ -116,8 +116,8 @@ def test_synthetic():
             0.7,
             10.0,
             20.0,
-            200.0,
-            200.0,
+            10.0,
+            10.0,
             1.0
         ],
         rtol=0.0,
@@ -129,7 +129,7 @@ def test_synthetic():
             max_result['alpha_Rv'],
             max_result['alpha_Rw']
         ],
-        [200.0, 200.0],
+        [10.0, 10.0],
         rtol=0.0,
         atol=1e-6
     )

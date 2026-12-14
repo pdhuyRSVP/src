@@ -130,21 +130,10 @@ class FakeRLMPCEnv:
         )
 
         # Linear MPC parameter normalization.
-        obs[25:27] = (
-            (params[:2] - MPC_PARAM_MIN[:2])
+        obs[25:29] = (
+            (params[:4] - MPC_PARAM_MIN[:4])
             /
-            (MPC_PARAM_MAX[:2] - MPC_PARAM_MIN[:2])
-        )
-
-        # Logarithmic MPC parameter normalization.
-        obs[27:29] = (
-            np.log(
-                params[2:4] / MPC_PARAM_MIN[2:4]
-            )
-            /
-            np.log(
-                MPC_PARAM_MAX[2:4] / MPC_PARAM_MIN[2:4]
-            )
+            (MPC_PARAM_MAX[:4] - MPC_PARAM_MIN[:4])
         )
 
         # Reference velocity normalization.

@@ -165,33 +165,33 @@ def main():
 
     print('[PASS] Raw and normalized vectors independent')
 
-    log_motion = compute_motion_features(
+    linear_motion = compute_motion_features(
         0.3,
         -0.2,
         [
             1.0,
             1.0,
-            200.0 ** 0.5,
-            200.0 ** 0.5,
+            5.5,
+            5.5,
             0.5
         ]
     )
 
-    log_result = build_observation(
+    linear_result = build_observation(
         geometry,
         lidar,
-        log_motion,
+        linear_motion,
         lidar_max_m=12.0
     )
 
     np.testing.assert_allclose(
-        log_result['normalized'][27:29],
+        linear_result['normalized'][27:29],
         [0.5, 0.5],
         rtol=0.0,
         atol=1e-6
     )
 
-    print('[PASS] Logarithmic R normalization')
+    print('[PASS] Linear R normalization')
 
     # Minimum MPC parameters
     min_motion = compute_motion_features(
@@ -220,7 +220,7 @@ def main():
     max_motion = compute_motion_features(
         0.3,
         -0.2,
-        [10.0, 20.0, 200.0, 200.0, 1.0]
+        [10.0, 20.0, 10.0, 10.0, 1.0]
     )
 
     max_result = build_observation(

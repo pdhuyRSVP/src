@@ -15,7 +15,7 @@ MPC_PARAM_MIN = np.array(
 )
 
 MPC_PARAM_MAX = np.array(
-    [10.0, 20.0, 200.0, 200.0, 1.0],
+    [10.0, 20.0, 10.0, 10.0, 1.0],
     dtype=np.float64
 )
 
@@ -76,24 +76,14 @@ def map_action_to_mpc(action):
         )
 
     # ----------------------------------------------------
-    # 5. Hybrid linear-logarithmic mapping
+    # 5. Linear mapping
     # ----------------------------------------------------
 
     normalized = (action + 1.0) / 2.0
 
-    # Linear mapping for all parameters initially
     parameters = (
         MPC_PARAM_MIN
         + normalized * (MPC_PARAM_MAX - MPC_PARAM_MIN)
-    )
-
-    # Logarithmic mapping for alpha_Rv and alpha_Rw
-    parameters[2:4] = (
-        MPC_PARAM_MIN[2:4]
-        * np.power(
-            MPC_PARAM_MAX[2:4] / MPC_PARAM_MIN[2:4],
-            normalized[2:4]
-        )
     )
 
     # ----------------------------------------------------

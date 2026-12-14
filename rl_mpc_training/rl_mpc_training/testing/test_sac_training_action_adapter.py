@@ -54,23 +54,12 @@ def mock_observation(previous_action, old=None):
         map_action_to_mpc(previous_action)
     )
 
-    # Linear normalization for Qxy, Qyaw.
-    obs[25:27] = (
-        (params[:2] - MPC_PARAM_MIN[:2])
+    # Linear normalization for Q and R multipliers.
+    obs[25:29] = (
+        (params[:4] - MPC_PARAM_MIN[:4])
         / (
-            MPC_PARAM_MAX[:2]
-            - MPC_PARAM_MIN[:2]
-        )
-    )
-
-    # Log normalization for Rv, Rw.
-    obs[27:29] = (
-        np.log(
-            params[2:4] / MPC_PARAM_MIN[2:4]
-        )
-        / np.log(
-            MPC_PARAM_MAX[2:4]
-            / MPC_PARAM_MIN[2:4]
+            MPC_PARAM_MAX[:4]
+            - MPC_PARAM_MIN[:4]
         )
     )
 

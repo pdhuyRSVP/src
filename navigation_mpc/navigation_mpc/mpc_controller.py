@@ -70,8 +70,8 @@ class MPCController(Node):
 
         # Control effort
         self.R_values = np.array([
-            0.1,     # v
-            0.1      # w
+            1.0,     # v
+            1.0      # w
         ], dtype=float)
 
         # Control variation
@@ -470,13 +470,13 @@ class MPCController(Node):
 
         if (
             alpha_Rv < 1.0 - tolerance
-            or alpha_Rv > 200.0 + tolerance
+            or alpha_Rv > 10.0 + tolerance
             or alpha_Rw < 1.0 - tolerance
-            or alpha_Rw > 200.0 + tolerance
+            or alpha_Rw > 10.0 + tolerance
         ):
             self.get_logger().warn(
                 'Rejected adaptive MPC parameters: '
-                'R multipliers must be within [1, 200]'
+                'R multipliers must be within [1, 10]'
             )
             return
 
@@ -759,8 +759,8 @@ class MPCController(Node):
             [
                 10,
                 20,
-                200,
-                200,
+                10,
+                10,
                 min(1.0, self.v_max)
             ],
             dtype=np.float64

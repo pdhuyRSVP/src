@@ -268,13 +268,14 @@ def adaptive_plot(ep, mpc, axes, w, v_ref_default):
         if y.notna().any():
             lo = y - sd
             hi = y + sd
-            if key in ('alpha_Rv', 'alpha_Rw'):
-                # A linear mean +/- std band can extend below 1; omit that
-                # nonpositive/out-of-domain part on the logarithmic display.
-                lo = lo.clip(lower=1.0)
-                ax.set_yscale('log')
-            ax.fill_between(x.to_numpy(dtype=float), lo.to_numpy(dtype=float),
-                            hi.to_numpy(dtype=float), color='black', alpha=.13, label='Mean +/- std (R lower >= 1)' if key.startswith('alpha_R') else 'Mean +/- std')
+            ax.fill_between(
+                x.to_numpy(dtype=float),
+                lo.to_numpy(dtype=float),
+                hi.to_numpy(dtype=float),
+                color='black',
+                alpha=.13,
+                label='Mean +/- std'
+            )
             trend(ax, x, y, w, 'Episode mean')
             ax.axhline(default, color='red', linestyle='--', linewidth=1, label='Fixed MPC')
         else:
