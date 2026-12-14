@@ -28,8 +28,8 @@ waypoint_manager:
     # waypoint_yaw: [0.0]
 
     # Case 1
-    waypoint_x: [61.0]
-    waypoint_y: [16.0]
+    waypoint_x: [0.0]
+    waypoint_y: [0.0]
     waypoint_yaw: [0.0]
 
     # Case 2 
