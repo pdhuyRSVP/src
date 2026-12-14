@@ -164,6 +164,12 @@ class MPCDataLogger(Node):
         self.path_file_path = None
         self.timing_file_path = None
 
+        # Standalone MPC parameter feedback (independent CSV).
+        self.adap_csv_file = None
+        self.adap_writer = None
+        self.adap_file_path = None
+        self.adap_rows_since_flush = 0
+
         self.rows_since_flush = 0
         self.timing_rows_since_flush = 0
 
@@ -263,6 +269,13 @@ class MPCDataLogger(Node):
             '/mpc/control_timing',
             self.timing_callback,
             100
+        )
+
+        self.adap_params_sub = self.create_subscription(
+            Float64MultiArray,
+            '/mpc/runtime_params',
+            self.adaptive_params_callback,
+            10
         )
 
         self.scan_sub = self.create_subscription(
@@ -370,6 +383,41 @@ class MPCDataLogger(Node):
 
         # One ID per completed solver call
         self.solver_id += 1
+
+    # ================================================================
+    # Standalone adaptive MPC feedback
+    # ================================================================
+
+    def adaptive_params_callback(self, msg):
+
+        if (
+            not self.recording or self.finished
+            or self.adap_writer is None
+            or self.start_time is None
+        ):
+            return
+
+        if len(msg.data) != 5:
+            return
+
+        values = [float(value) for value in msg.data]
+
+        if not all(math.isfinite(value) and value > 0.0 for value in values):
+            return
+
+        elapsed_time = (
+            self.get_clock().now() - self.start_time
+        ).nanoseconds / 1e9
+
+        if elapsed_time < 0.0:
+            return
+
+        self.adap_writer.writerow([elapsed_time, *values])
+        self.adap_rows_since_flush += 1
+
+        if self.adap_rows_since_flush >= 50:
+            self.adap_csv_file.flush()
+            self.adap_rows_since_flush = 0
 
     # ================================================================
     # MPC control timing
@@ -706,6 +754,26 @@ class MPCDataLogger(Node):
             'cmd_published'
         ])
 
+        # ------------------------------------------------------------
+        # Standalone adaptive parameter CSV (same mission timestamp)
+        # ------------------------------------------------------------
+
+        self.adap_file_path = os.path.join(
+            self.output_directory,
+            f'mpc_adap_params_{timestamp}.csv'
+        )
+
+        self.adap_csv_file = open(
+            self.adap_file_path, 'w', newline=''
+        )
+
+        self.adap_writer = csv.writer(self.adap_csv_file)
+        self.adap_writer.writerow([
+            'time', 'alpha_Qxy', 'alpha_Qyaw',
+            'alpha_Rv', 'alpha_Rw', 'v_ref'
+        ])
+        self.adap_rows_since_flush = 0
+
         # Save current global path immediately
         if self.latest_path is not None:
 
@@ -738,6 +806,10 @@ class MPCDataLogger(Node):
 
         self.get_logger().info(
             f'Timing file: {self.timing_file_path}'
+        )
+
+        self.get_logger().info(
+            f'Adaptive params file: {self.adap_file_path}'
         )
 
     # ================================================================
@@ -982,6 +1054,8 @@ class MPCDataLogger(Node):
             self.timing_csv_file = None
             self.timing_writer = None
 
+        self.close_adaptive_csv()
+
         self.get_logger().info(
             'Recording completed automatically'
         )
@@ -998,8 +1072,20 @@ class MPCDataLogger(Node):
             f'Timing saved: {self.timing_file_path}'
         )
 
+        self.get_logger().info(
+            f'Adaptive params saved: {self.adap_file_path}'
+        )
+
         # No more periodic logging
         self.timer.cancel()
+
+    def close_adaptive_csv(self):
+
+        if self.adap_csv_file is not None:
+            self.adap_csv_file.flush()
+            self.adap_csv_file.close()
+            self.adap_csv_file = None
+            self.adap_writer = None
 
     # ================================================================
     # Shutdown fallback
@@ -1025,6 +1111,8 @@ class MPCDataLogger(Node):
 
             self.timing_csv_file = None
             self.timing_writer = None
+
+        self.close_adaptive_csv()
 
         super().destroy_node()
 

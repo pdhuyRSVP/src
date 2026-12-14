@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Plot one completed simulation or real MPC mission (no ROS dependency)."""
+"""Display grouped mission plots and export individual subplots (no ROS dependency)."""
 import argparse
 from pathlib import Path
 import re
@@ -19,6 +19,30 @@ PLOTS = {
     'control_execution_time': 'timing',
     'alpha_Qxy': 'adaptive', 'alpha_Qyaw': 'adaptive', 'alpha_Rv': 'adaptive',
     'alpha_Rw': 'adaptive', 'v_ref': 'adaptive',
+}
+GROUP_TITLES = {
+    'tracking': 'Trajectory and tracking',
+    'velocity': 'Velocity and clearance',
+    'timing': 'MPC timing and solver',
+    'adaptive': 'Adaptive MPC parameters',
+}
+PLOT_TITLES = {
+    'trajectory': 'XY trajectory', 'position_x': 'X tracking',
+    'position_y': 'Y tracking', 'heading': 'Heading tracking',
+    'reference_position_error': 'Reference position error',
+    'path_error': 'Logged path error', 'heading_error': 'Heading error',
+    'goal_distance': 'Distance to goal', 'linear_velocity': 'Linear velocity',
+    'angular_velocity': 'Angular velocity',
+    'linear_velocity_error': 'Linear velocity error',
+    'angular_velocity_error': 'Angular velocity error',
+    'min_lidar_range': 'Minimum LiDAR range', 'solver_time': 'Solver time',
+    'solver_success': 'Sampled solver success',
+    'control_period_ros': 'Control period (ROS)',
+    'control_period_wall': 'Control period (wall)',
+    'control_execution_time': 'Control execution time',
+    'alpha_Qxy': r'$\alpha_{Q_{xy}}$', 'alpha_Qyaw': r'$\alpha_{Q_\psi}$',
+    'alpha_Rv': r'$\alpha_{R_v}$', 'alpha_Rw': r'$\alpha_{R_\omega}$',
+    'v_ref': 'Adaptive reference velocity',
 }
 DATA = ('time x y yaw x_ref y_ref yaw_ref v_cmd w_cmd v_actual w_actual '
         'solver_id solver_time solver_success min_laser_range goal_x goal_y path_id num_path_points').split()
@@ -92,8 +116,10 @@ def main():
     p.add_argument('--run-dir', required=True, type=Path, help='Directory containing the mission CSV files')
     p.add_argument('--timestamp', help='YYYYMMDD_HHMMSS; defaults to latest data file')
     p.add_argument('--figures', nargs='+', choices=['all','tracking','velocity','timing','adaptive'], default=['all'])
-    p.add_argument('--plots', nargs='+', choices=list(PLOTS), help='Select individual figures instead of --figures')
-    p.add_argument('--save-dir', type=Path, help='Export each selected figure separately')
+    p.add_argument('--plots', nargs='+', choices=list(PLOTS), help='Select specific subplots instead of --figures')
+    p.add_argument('--save-dir', type=Path, help='Output directory for saved figures')
+    p.add_argument('--save-mode', choices=['individual','grouped','both'], default='individual',
+                   help='Export individual subplots (default), grouped figures, or both')
     p.add_argument('--save-format', choices=['png','svg'], default='png')
     p.add_argument('--dpi', type=int, default=300)
     p.add_argument('--no-show', action='store_true')
@@ -152,13 +178,15 @@ def main():
     out = args.save_dir.expanduser() if args.save_dir else None
     if out: out.mkdir(parents=True, exist_ok=True)
     wanted = set(args.plots or [name for name,group in PLOTS.items() if 'all' in args.figures or group in args.figures])
-    count = 0
+    specs = {}
     def emit(name, ylabel, series, *, xy=False, baseline=None, step=False):
-        nonlocal count
         if name not in wanted: return
         if not any(len(finite(y)) for x,y,label in series):
             print(f'Skip {name}: no valid data'); return
-        fig, ax = plt.subplots()
+        specs[name] = (ylabel, series, xy, baseline, step)
+
+    def draw(ax, name):
+        ylabel, series, xy, baseline, step = specs[name]
         for i,(x,y,label) in enumerate(series):
             color = ('black','red') [min(i,1)]
             if xy and i == 0:
@@ -173,10 +201,6 @@ def main():
         if name == 'solver_success': ax.set_yticks([0,1]); ax.set_ylim(-.1,1.1)
         ax.grid(True,alpha=.25)
         if any(label for _,_,label in series) or baseline is not None: ax.legend(loc='best')
-        fig.tight_layout()
-        if out: fig.savefig(out / f'{name}.{args.save_format}', dpi=args.dpi, bbox_inches='tight',facecolor='white')
-        if args.no_show: plt.close(fig)
-        count += 1
     t=d.time
     # Concatenate paths with NaN separators so replans are not connected artificially.
     used = [paths[k] for k in pd.unique(d.path_id) if k in paths]
@@ -210,9 +234,51 @@ def main():
             emit(key,label,[(adap.time,adap[key],'')],step=True)
         # Keep original timestamps; no artificial resampling of the feedback.
         emit('v_ref','Reference velocity (m/s)',[(adap.time,adap.v_ref,'')],step=True)
-    if out: print(f'Saved {count} figures to {out}')
-    if not args.no_show and count: plt.show()
-    if not count: print('No requested figures could be generated.')
+    # Display the selected plots in groups; export each subplot using the
+    # same drawing routine on an independent, report-sized figure.
+    individual_count = grouped_count = 0
+    if out and args.save_mode in ('individual', 'both'):
+        for name in specs:
+            fig, ax = plt.subplots(figsize=(7.2, 4.2))
+            draw(ax, name)
+            fig.tight_layout()
+            fig.savefig(out / f'{name}.{args.save_format}', dpi=args.dpi,
+                        bbox_inches='tight', facecolor='white')
+            plt.close(fig)
+            individual_count += 1
+
+    save_groups = bool(out and args.save_mode in ('grouped', 'both'))
+    if not args.no_show or save_groups:
+        for group, title in GROUP_TITLES.items():
+            names = [name for name in specs if PLOTS[name] == group]
+            if not names:
+                continue
+            # 8 tracking plots: 3 x 3. Other full groups: 2 x 3.
+            # Smaller selections compact automatically.
+            ncols = min(3, len(names))
+            nrows = (len(names) + ncols - 1) // ncols
+            fig, axes = plt.subplots(nrows, ncols, squeeze=False,
+                                     figsize=(5.1*ncols, 3.45*nrows),
+                                     num=f'{title} | {stamp}')
+            for ax, name in zip(axes.flat, names):
+                draw(ax, name)
+                ax.set_title(PLOT_TITLES[name])
+            for ax in list(axes.flat)[len(names):]:
+                ax.set_visible(False)
+            fig.suptitle(title, fontsize=14)
+            fig.tight_layout(rect=(0, 0, 1, .95))
+            if save_groups:
+                fig.savefig(out / f'group_{group}.{args.save_format}',
+                            dpi=args.dpi, bbox_inches='tight', facecolor='white')
+                grouped_count += 1
+            if args.no_show:
+                plt.close(fig)
+    if out:
+        print(f'Saved {individual_count} individual and {grouped_count} grouped figures to {out}')
+    if not args.no_show and specs:
+        plt.show()
+    if not specs:
+        print('No requested figures could be generated.')
 
 if __name__ == '__main__':
     try: main()
