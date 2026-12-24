@@ -7556,8 +7556,8 @@
     </gui>
 
     <!-- ====================Vật cản======================= -->
-
-    <!-- Vật cản tĩnh 1 -->
+    
+    
     <model name="obstacle_static_1">
       <pose>21 -0.3 0.35 0 0 0</pose>
       <static>true</static>
@@ -7583,7 +7583,7 @@
       </link>
     </model>
 
-    <!-- Vật cản tĩnh 2 -->
+    
     <model name="obstacle_static_2">
       <pose>40 0 0.35 0 0 0</pose>
       <static>true</static>
@@ -7609,7 +7609,7 @@
       </link>
     </model>
 
-    <!-- Vật cản tĩnh 3 -->
+    
     <model name="obstacle_static_3">
       <pose>20 16 0.35 0 0 0</pose>
       <static>true</static>
@@ -7635,7 +7635,7 @@
       </link>
     </model>
 
-    <!-- Vật cản tĩnh 4 -->
+    
     <model name="obstacle_static_4">
       <pose>41.2 15.8 0.35 0 0 0</pose>
       <static>true</static>
@@ -7660,6 +7660,7 @@
         </visual>
       </link>
     </model>
+    
 
     <!-- ================================================== -->
     <!-- ROS2 Gazebo State Plugin for RL Episode Reset      -->

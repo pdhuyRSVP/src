@@ -7555,48 +7555,50 @@
       </camera>
     </gui>
 
-    <!-- ✅ Vật cản tĩnh 1 -->
+    <!-- ====================Vật cản======================= -->
+    
+    
     <model name="obstacle_static_1">
-      <pose>8 0 0.35 0 0 0</pose>
+      <pose>34 -0.5 0.35 0 0 0</pose>
       <static>true</static>
       <link name="link">
         <collision name="collision">
           <geometry>
             <box>
-              <size>0.3 0.2 0.7</size>
+              <size>5.0 0.5 0.7</size>
             </box>
           </geometry>
         </collision>
         <visual name="visual">
           <geometry>
             <box>
-              <size>0.3 0.2 0.7</size>
+              <size>5.0 0.7 0.7</size>
             </box>
           </geometry>
           <material>
-            <ambient>1 0 0 1</ambient>
-            <diffuse>1 0 0 1</diffuse>
+            <ambient>1 1 0 1</ambient>
+            <diffuse>1 1 0 1</diffuse>
           </material>
         </visual>
       </link>
     </model>
 
-    <!-- ✅ Vật cản tĩnh 2 -->
+    
     <model name="obstacle_static_2">
-      <pose>16 0 0.35 0 0 0</pose>
+      <pose>34 1.0 0.35 0 0 0</pose>
       <static>true</static>
       <link name="link">
         <collision name="collision">
           <geometry>
             <box>
-              <size>0.3 0.2 0.7</size>
+              <size>5.0 0.5 0.7</size>
             </box>
           </geometry>
         </collision>
         <visual name="visual">
           <geometry>
             <box>
-              <size>0.3 0.2 0.7</size>
+              <size>5.0 0.5 0.7</size>
             </box>
           </geometry>
           <material>
@@ -7607,35 +7609,9 @@
       </link>
     </model>
 
-    <!-- ✅ Vật cản tĩnh 3 -->
+    <!--
     <model name="obstacle_static_3">
-      <pose>0 7 0.35 0 0 0</pose>
-      <static>true</static>
-      <link name="link">
-        <collision name="collision">
-          <geometry>
-            <box>
-              <size>0.3 0.2 0.7</size>
-            </box>
-          </geometry>
-        </collision>
-        <visual name="visual">
-          <geometry>
-            <box>
-              <size>0.3 0.2 0.7</size>
-            </box>
-          </geometry>
-          <material>
-            <ambient>0 0 1 1</ambient>
-            <diffuse>0 0 1 1</diffuse>
-          </material>
-        </visual>
-      </link>
-    </model>
-
-    <!-- ✅ Vật cản tĩnh 4 -->
-    <model name="obstacle_static_4">
-      <pose>2 16 0.35 0 0 0</pose>
+      <pose>20 16 0.35 0 0 0</pose>
       <static>true</static>
       <link name="link">
         <collision name="collision">
@@ -7658,6 +7634,49 @@
         </visual>
       </link>
     </model>
+
+    
+    <model name="obstacle_static_4">
+      <pose>41.2 15.8 0.35 0 0 0</pose>
+      <static>true</static>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <box>
+              <size>1.0 0.2 0.7</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>1.0 0.2 0.7</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>1 1 0 1</ambient>
+            <diffuse>1 1 0 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+    -->
+
+    <!-- ================================================== -->
+    <!-- ROS2 Gazebo State Plugin for RL Episode Reset      -->
+    <!-- ================================================== -->
+
+    <plugin
+        name="gazebo_ros_state"
+        filename="libgazebo_ros_state.so">
+
+      <ros>
+        <namespace>/</namespace>
+      </ros>
+
+      <update_rate>10.0</update_rate>
+
+    </plugin>
 
   </world>
 </sdf>
