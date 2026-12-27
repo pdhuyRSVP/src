@@ -27,10 +27,10 @@ GROUP_TITLES = {
     'adaptive': 'Adaptive MPC parameters',
 }
 PLOT_TITLES = {
-    'trajectory': 'XY trajectory', 'position_x': 'X tracking',
+    'trajectory': 'Trajectory', 'position_x': 'X tracking',
     'position_y': 'Y tracking', 'heading': 'Heading tracking',
     'reference_position_error': 'Reference position error',
-    'path_error': 'Logged path error', 'heading_error': 'Heading error',
+    'path_error': 'Path error', 'heading_error': 'Heading error',
     'goal_distance': 'Distance to goal', 'linear_velocity': 'Linear velocity',
     'angular_velocity': 'Angular velocity',
     'linear_velocity_error': 'Linear velocity error',
@@ -205,7 +205,7 @@ def main():
     # Concatenate paths with NaN separators so replans are not connected artificially.
     used = [paths[k] for k in pd.unique(d.path_id) if k in paths]
     xy = np.concatenate([np.vstack((line,[[np.nan,np.nan]])) for line in used]) if used else np.empty((0,2))
-    emit('trajectory','Y (m)',[(xy[:,0],xy[:,1],'Logged paths'),(d.x,d.y,'Robot trajectory')],xy=True)
+    emit('trajectory','Y (m)',[(xy[:,0],xy[:,1],'Reference trajectory'),(d.x,d.y,'Robot trajectory')],xy=True)
     emit('position_x','X (m)',[(t,d.x_ref,'Reference'),(t,d.x,'Actual')])
     emit('position_y','Y (m)',[(t,d.y_ref,'Reference'),(t,d.y,'Actual')])
     # Unwrap continuous runs for display only; use wrapped angular difference for RMSE.
