@@ -25,6 +25,8 @@ install(PROGRAMS
   scripts/logger_node_mpc.py
   
   scripts/logger_node_mpc_real.py
+
+  scripts/logger_node_nav2_real.py
   
   DESTINATION lib/${PROJECT_NAME}
 )
